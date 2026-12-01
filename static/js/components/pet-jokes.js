@@ -196,7 +196,9 @@
             var edges = ['right', 'bottom'];
             if (wl >= 40) edges.push('left');                    // sidebar widoczny — wychylenie spod niego
             var edge = edges.indexOf(forcedEdge) >= 0 ? forcedEdge : edges[Math.floor(Math.random() * edges.length)];
-            var minY = 96, maxY = Math.max(minY, h - r.h - 96);
+            // Obrazek (200 px, telefon 160 px — patrz pet-jokes.css) wystaje w dół poza pupila: zostaw na niego miejsce.
+            var peekSize = window.matchMedia && window.matchMedia('(max-width: 768px)').matches ? 160 : 200;
+            var minY = 96, maxY = Math.max(minY, h - Math.max(r.h, peekSize + 4) - 24);
             var y = Math.round(rand(minY, maxY));
             if (edge === 'left') {
                 return { edge: edge, face: 'right', place: 'right', x: Math.round(wl - r.w * 0.4), y: y, back: { x: wl + 140, y: y } };
