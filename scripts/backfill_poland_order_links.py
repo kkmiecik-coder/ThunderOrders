@@ -33,7 +33,8 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
-DOMYSLNIE_OD = datetime(2026, 8, 8, tzinfo=timezone.utc)
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from modules.products.poland_links import PROG_PRZYPIEC as DOMYSLNIE_OD  # noqa: E402
 
 # Etapy, których termin pochodzi z partii do Polski (przez powiązania).
 _ETAPY_Z_PARTII = {
@@ -92,7 +93,6 @@ def zaplanuj(od=DOMYSLNIE_OD, numery_partii=None, now=None, nowy_termin=None):
     from modules.orders.models import Order
     from modules.orders.payment_overdue_service import STAGE_DEFINITIONS
     from modules.products.models import PolandOrder, PolandOrderItem, PolandOrderItemOrder
-    from modules.products.routes import _allocate_batch_units_to_orders
     from utils.timeutil import utcnow
 
     now = now or utcnow()
@@ -134,34 +134,21 @@ def zaplanuj(od=DOMYSLNIE_OD, numery_partii=None, now=None, nowy_termin=None):
     usuwane = defaultdict(set)           # order_id -> {poland_order_item_id}
     dotkniete = set()                    # zamówienia, których powiązania się zmienią
 
+    from modules.products.poland_links import uzgodnij_z_przydzialem
+    zmiany_rdzenia, przydzial = uzgodnij_z_przydzialem(pozycje)
+    pozycje_wg_id = {p.id: p for p in pozycje}
+
     for pozycja in pozycje:
-        partia = pozycja.poland_order
-        oczekiwane = dict(_allocate_batch_units_to_orders(pozycja))
-        istniejace = {
-            l.order_id: l for l in
-            PolandOrderItemOrder.query.filter_by(poland_order_item_id=pozycja.id).all()
-        }
+        for order_id in przydzial[pozycja.id]:
+            docelowe_partie[order_id].add(pozycja.poland_order)
 
-        for order_id, ilosc in oczekiwane.items():
-            docelowe_partie[order_id].add(partia)
-            link = istniejace.get(order_id)
-            if link is None:
-                rodzaj, byla = 'dodaj', 0
-            elif link.quantity != ilosc:
-                rodzaj, byla = 'popraw', link.quantity
-            else:
-                continue
-            dotkniete.add(order_id)
-            plan.zmiany.append(Zmiana(rodzaj, partia.order_number, pozycja.id, order_id,
-                                      '', pozycja.product_id, ilosc, byla))
-
-        for order_id, link in istniejace.items():
-            if order_id in oczekiwane:
-                continue
-            usuwane[order_id].add(pozycja.id)
-            dotkniete.add(order_id)
-            plan.zmiany.append(Zmiana('usun', partia.order_number, pozycja.id, order_id,
-                                      '', pozycja.product_id, link.quantity, link.quantity))
+    for zr in zmiany_rdzenia:
+        pozycja = pozycje_wg_id[zr.poland_order_item_id]
+        if zr.rodzaj == 'usun':
+            usuwane[zr.order_id].add(pozycja.id)
+        dotkniete.add(zr.order_id)
+        plan.zmiany.append(Zmiana(zr.rodzaj, pozycja.poland_order.order_number, pozycja.id,
+                                  zr.order_id, '', pozycja.product_id, zr.ilosc, zr.ilosc_byla))
 
     # Raport terminów obejmuje wszystkie zamówienia powiązane z partiami z zakresu
     # PO uzupełnieniu (także te, którym zmienia się tylko termin partii).
@@ -221,7 +208,8 @@ def zaplanuj(od=DOMYSLNIE_OD, numery_partii=None, now=None, nowy_termin=None):
 def zastosuj(plan):
     """Zapisuje zmiany z planu w jednej transakcji."""
     from extensions import db
-    from modules.products.models import PolandOrder, PolandOrderItemOrder
+    from modules.products.models import PolandOrder
+    from modules.products.poland_links import ZmianaPrzypiecia, zastosuj_przypiecia
 
     for t in plan.zmiany_terminow:
         partia = db.session.get(PolandOrder, t.poland_order_id)
@@ -230,18 +218,10 @@ def zastosuj(plan):
         if partia is not None and getattr(partia, t.pole) == t.stary:
             setattr(partia, t.pole, t.nowy)
 
-    for z in plan.zmiany:
-        link = PolandOrderItemOrder.query.filter_by(
-            poland_order_item_id=z.poland_order_item_id, order_id=z.order_id
-        ).first()
-        if z.rodzaj == 'dodaj' and link is None:
-            db.session.add(PolandOrderItemOrder(
-                poland_order_item_id=z.poland_order_item_id, order_id=z.order_id, quantity=z.ilosc,
-            ))
-        elif z.rodzaj == 'popraw' and link is not None:
-            link.quantity = z.ilosc
-        elif z.rodzaj == 'usun' and link is not None:
-            db.session.delete(link)
+    zastosuj_przypiecia([
+        ZmianaPrzypiecia(z.rodzaj, z.poland_order_item_id, z.order_id, z.ilosc, z.ilosc_byla)
+        for z in plan.zmiany
+    ])
     db.session.commit()
 
 

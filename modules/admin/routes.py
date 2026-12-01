@@ -307,8 +307,12 @@ def dashboard():
     shipping_alerts = get_shipping_alert_counts()
 
     # 11. Zaległości płatnicze (kafelek "Zaległości płatnicze")
-    from modules.orders.payment_overdue_service import get_overdue_orders_summary
-    overdue_payments_count = len(get_overdue_orders_summary())
+    from modules.orders import payment_overdue_service as pos
+    aktywne_zamowienia = pos._load_active_orders_preloaded()  # jedno ciężkie wczytanie dla obu kafelków
+    overdue_payments_count = len(pos.get_overdue_orders_summary(aktywne_zamowienia))
+
+    # 12. Strażnik "kwota bez terminu płatności"
+    missing_deadline_count = len(pos.get_orders_missing_deadline(aktywne_zamowienia)['bledy'])
 
     return render_template(
         'admin/dashboard.html',
@@ -325,7 +329,8 @@ def dashboard():
         sr_to_quote=shipping_alerts['to_quote'],
         sr_to_pay=shipping_alerts['to_pay'],
         sr_to_pack=shipping_alerts['to_pack'],
-        overdue_payments_count=overdue_payments_count
+        overdue_payments_count=overdue_payments_count,
+        missing_deadline_count=missing_deadline_count
     )
 
 
@@ -340,6 +345,21 @@ def overdue_payments_list():
         'admin/payments/overdue.html',
         title='Zaległości płatnicze',
         overdue=overdue
+    )
+
+
+@admin_bp.route('/payments/missing-deadline')
+@login_required
+@role_required('admin', 'mod')
+def missing_deadline_list():
+    """Zamówienia, w których etap ma kwotę do zapłaty, ale nie ustalono terminu."""
+    from modules.orders.payment_overdue_service import get_orders_missing_deadline
+    wynik = get_orders_missing_deadline()
+    return render_template(
+        'admin/payments/missing_deadline.html',
+        title='Kwota bez terminu płatności',
+        bledy=wynik['bledy'],
+        preordery_otwarte=wynik['preordery_otwarte']
     )
 
 

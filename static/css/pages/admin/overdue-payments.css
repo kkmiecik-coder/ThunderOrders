@@ -97,6 +97,27 @@
     padding-right: var(--space-4);
 }
 
+.overdue-payments-table col.col-source { width: 20%; }
+
+/* Lista "kwota bez terminu": tytuł drugiej sekcji (kolory ze zmiennych — jasny i ciemny motyw) */
+.missing-deadline-section-title {
+    font-size: var(--text-lg);
+    font-weight: var(--font-bold);
+    color: var(--text-primary);
+    margin: var(--space-6) 0 var(--space-1) 0;
+}
+
+.missing-deadline-section-hint {
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+    margin: 0 0 var(--space-3) 0;
+}
+
+.overdue-payments-table td.col-source {
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+
 .overdue-payments-table td.col-days,
 .overdue-payments-table th.col-days {
     text-align: center;

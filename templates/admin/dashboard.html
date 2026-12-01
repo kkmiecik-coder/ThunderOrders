@@ -14,7 +14,7 @@
     </div>
 
     <!-- Wiersz alertów: zaległości płatnicze + potwierdzenia płatności + zlecenia wysyłki -->
-    {% if pending_payment_confirmations > 0 or (sr_to_quote + sr_to_pay + sr_to_pack) > 0 or overdue_payments_count > 0 %}
+    {% if pending_payment_confirmations > 0 or (sr_to_quote + sr_to_pay + sr_to_pack) > 0 or overdue_payments_count > 0 or missing_deadline_count > 0 %}
     <div class="dashboard-alerts-row">
         <!-- Zaległości płatnicze -->
         {% if overdue_payments_count > 0 %}
@@ -27,6 +27,22 @@
                 </div>
             </div>
             <a href="{{ url_for('admin.overdue_payments_list') }}" class="pc-dashboard-widget-link">
+                Sprawdź &rarr;
+            </a>
+        </div>
+        {% endif %}
+
+        <!-- Kwota bez terminu płatności -->
+        {% if missing_deadline_count > 0 %}
+        <div class="pc-dashboard-widget">
+            <div class="pc-dashboard-widget-left">
+                <div class="pc-dashboard-widget-icon">&#9888;</div>
+                <div class="pc-dashboard-widget-text">
+                    <h3>{{ missing_deadline_count }} {{ 'zamówienie ma' if missing_deadline_count == 1 else 'zamówień ma' }} kwotę bez terminu płatności</h3>
+                    <p>Klient ma co zapłacić, ale nikt nie ustalił terminu</p>
+                </div>
+            </div>
+            <a href="{{ url_for('admin.missing_deadline_list') }}" class="pc-dashboard-widget-link">
                 Sprawdź &rarr;
             </a>
         </div>

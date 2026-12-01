@@ -1,0 +1,101 @@
+{# templates/admin/payments/missing_deadline.html #}
+{% extends "admin/base_admin.html" %}
+
+{% block title %}Kwota bez terminu płatności - ThunderOrders{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/pages/admin/overdue-payments.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="admin-page">
+    <div class="page-header">
+        <div class="page-header-left">
+            <h1>Kwota bez terminu płatności</h1>
+            <p>Klient ma co zapłacić, ale nikt nie ustalił terminu — uzupełnij go, żeby przypomnienia działały</p>
+        </div>
+    </div>
+
+    {% if not bledy %}
+    <div class="empty-state">
+        <p>Brak zamówień z kwotą bez terminu. 🎉</p>
+    </div>
+    {% else %}
+    <div class="table-responsive">
+        <table class="data-table overdue-payments-table">
+            <colgroup>
+                <col class="col-order">
+                <col class="col-client">
+                <col class="col-stage">
+                <col class="col-amount">
+                <col class="col-source">
+            </colgroup>
+            <thead>
+                <tr>
+                    <th class="col-order">Zamówienie</th>
+                    <th class="col-client">Klient</th>
+                    <th class="col-stage">Etap</th>
+                    <th class="col-amount">Kwota</th>
+                    <th class="col-source">Źródło terminu</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in bledy %}
+                {% set product_name = row.order.items[0].product_name if row.order.items else '-' %}
+                <tr>
+                    <td class="col-order">
+                        <a href="{{ url_for('orders.admin_detail', order_id=row.order.id) }}">{{ row.order.order_number }}</a>
+                        <span class="order-product" title="{{ product_name }}">{{ product_name }}</span>
+                    </td>
+                    <td class="col-client">{{ row.order.customer_name }}</td>
+                    <td class="col-stage">{{ row.stage_label }}</td>
+                    <td class="col-amount">{{ '%.2f'|format(row.amount) }} zł</td>
+                    <td class="col-source">{{ row.zrodlo }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+
+    {% if preordery_otwarte %}
+    <h2 class="missing-deadline-section-title">Pre-ordery na otwartych stronach</h2>
+    <p class="missing-deadline-section-hint">Informacyjnie — termin pojawi się dopiero po zamknięciu strony sprzedaży</p>
+    <div class="table-responsive">
+        <table class="data-table overdue-payments-table">
+            <colgroup>
+                <col class="col-order">
+                <col class="col-client">
+                <col class="col-stage">
+                <col class="col-amount">
+                <col class="col-source">
+            </colgroup>
+            <thead>
+                <tr>
+                    <th class="col-order">Zamówienie</th>
+                    <th class="col-client">Klient</th>
+                    <th class="col-stage">Etap</th>
+                    <th class="col-amount">Kwota</th>
+                    <th class="col-source">Źródło terminu</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in preordery_otwarte %}
+                {% set product_name = row.order.items[0].product_name if row.order.items else '-' %}
+                <tr>
+                    <td class="col-order">
+                        <a href="{{ url_for('orders.admin_detail', order_id=row.order.id) }}">{{ row.order.order_number }}</a>
+                        <span class="order-product" title="{{ product_name }}">{{ product_name }}</span>
+                    </td>
+                    <td class="col-client">{{ row.order.customer_name }}</td>
+                    <td class="col-stage">{{ row.stage_label }}</td>
+                    <td class="col-amount">{{ '%.2f'|format(row.amount) }} zł</td>
+                    <td class="col-source">{{ row.zrodlo }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
