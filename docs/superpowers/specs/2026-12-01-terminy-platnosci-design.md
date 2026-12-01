@@ -86,8 +86,9 @@ Karolina: „musimy raz na zawsze ogarnąć te terminy, bo to się już ciągnie
     (dla produktów, których dotyczyło przeliczenie);
   - podział partii (`/api/poland-orders/<id>/split`), usunięcie partii, zmiana statusu
     partii na `anulowane`;
-  - przepisanie zamówienia (`modules/orders/transfer.py`) — dziś dopisuje przypięcia
-    ręcznie; zostawić, ale dołożyć odświeżenie produktów zamówienia.
+  - przepisanie zamówienia (`modules/orders/transfer.py`) — bez zmian: już przenosi
+    przypięcia zgodnie z kolejką (nowe zamówienie dziedziczy miejsce przez
+    `fifo_anchor_order_id`), więc odświeżenie dałoby ten sam wynik.
 - Bez zmian kwot. Bez maili. Przypięcia zamówień już opłaconych mogą się przesunąć —
   to bez skutku dla klientki (etap opłacony nie ma przypomnień).
 - Partie sprzed 2026-08-08 (sprzed wprowadzenia przypięć) **nie są ruszane** — mają
@@ -149,9 +150,12 @@ Push: nie w tym projekcie (push i tak nie działa od 06.2026 — osobny problem)
 
 ### Cz. 4 — Termin na otwartej stronie pre-order (i exclusive)
 
-- Edytor strony (`/offers/<id>/edit`, zapis `offers_save`): nieobowiązkowe pole „Termin
-  płatności” (data + godzina, czas polski). Zapis do `OfferPage.payment_deadline`.
-  Pusty = brak terminu. Termin w przeszłości → odmowa z komunikatem.
+- Edytor strony (`/offers/<id>/edit`): nieobowiązkowe pole „Termin płatności” (data +
+  godzina, czas polski) z własnym przyciskiem „Zapisz termin” i własnym endpointem
+  `POST /admin/offers/<id>/payment-deadline` — **nie** przez autozapis `offers_save`,
+  bo autozapis przy wybieraniu daty zapisywałby pośrednie wartości i wysyłał kilka maili.
+  Zapis do `OfferPage.payment_deadline`. Pusty = usunięcie terminu (bez maila). Termin w
+  przeszłości → odmowa z komunikatem.
 - Pole pokazujemy dla obu typów stron. *Decyzja Claude: dla exclusive klientki i tak nie
   zapłacą przed zamknięciem, ale wpisany wcześniej termin po prostu przejdzie do okna
   zamknięcia.*
