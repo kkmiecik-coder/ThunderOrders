@@ -4272,10 +4272,24 @@ def admin_update_shipping_request(shipping_request_id):
         }), 500
 
 
+def _powiadom_o_terminie_zlecenia(sr, nowy_termin):
+    """Wspólna reakcja na zmianę terminu PO commicie; błąd nie psuje zapisu."""
+    try:
+        from utils.payment_deadlines import po_zmianie_terminu
+        order_ids = [link.order_id for link in sr.request_orders]
+        return po_zmianie_terminu('domestic_shipping', order_ids, nowy_termin)
+    except Exception:
+        current_app.logger.exception(
+            'Nie udało się powiadomić o zmianie terminu zlecenia %s', sr.request_number)
+        return 0
+
+
 def _zapisz_zlecenie_wysylki(sr, data):
     """Właściwy zapis zlecenia wysyłki (pola, koszty, statusy, powiadomienia)."""
     old_tracking = sr.tracking_number
     old_status = sr.status
+    stary_termin = sr.payment_deadline
+    nowy_termin = None  # ustawiany tylko, gdy termin faktycznie się zmienił
 
     # Payment deadline
     if 'payment_deadline' in data:
@@ -4283,6 +4297,10 @@ def _zapisz_zlecenie_wysylki(sr, data):
         if deadline_str:
             try:
                 sr.payment_deadline = pl_input_to_utc(datetime.fromisoformat(deadline_str))
+                # Pierwsza wycena (brak starego terminu) ma już swój mail z kosztem —
+                # „nowy termin" idzie tylko przy zmianie istniejącego.
+                if stary_termin is not None and sr.payment_deadline != stary_termin:
+                    nowy_termin = sr.payment_deadline
             except (ValueError, TypeError):
                 raise _odmowa_zapisu(
                     sr, f'nieczytelny termin płatności („{deadline_str}") — '
@@ -4432,6 +4450,9 @@ def _zapisz_zlecenie_wysylki(sr, data):
     propaguj_na_zrodla(sr)
 
     db.session.commit()
+
+    if nowy_termin is not None:
+        _powiadom_o_terminie_zlecenia(sr, nowy_termin)
 
     # Auto-status: czeka_na_wycene → czeka_na_oplacenie after pricing
     auto_status_changed = False
