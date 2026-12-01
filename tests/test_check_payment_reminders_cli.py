@@ -307,3 +307,64 @@ def test_cron_nie_wysyla_przypomnienia_przed_terminem_po_terminie(app, db, make_
     assert result.exit_code == 0, result.output + str(result.exception)
     assert wyslane == []
     assert PaymentReminderLog.query.filter_by(order_id=order.id, stage='customs_vat').count() == 0
+
+
+def test_cron_after_order_placed_wysyla_dla_pre_order(app, db, make_user, make_order, monkeypatch):
+    """Zamówienia z pre-orderu mają order_type='pre_order' (z podkreślnikiem).
+
+    Cron sprawdzał 'preorder', więc reguły „X godzin po złożeniu zamówienia”
+    nigdy nie działały dla pre-orderów — klientki nie dostawały przypomnień.
+    """
+    from modules.offers.reminder_models import PaymentReminderConfig, PaymentReminderLog
+
+    now = utcnow()
+    order = make_order(
+        make_user(email='klient-preorder@example.com'),
+        total_amount=Decimal('100.00'),
+        order_type='pre_order',
+        created_at=now - timedelta(hours=10),
+    )
+    config = PaymentReminderConfig(reminder_type='after_order_placed', hours=8, payment_stage='product', enabled=True)
+    db.session.add(config)
+    db.session.commit()
+
+    monkeypatch.setattr('utils.email_sender.send_email_batch_sync', lambda messages: [True] * len(messages))
+    monkeypatch.setattr('utils.push_manager.PushManager.notify_payment_reminder', lambda *a, **kw: None)
+
+    result = app.test_cli_runner().invoke(args=['check-payment-reminders'])
+
+    assert result.exit_code == 0, result.output + str(result.exception)
+    assert PaymentReminderLog.query.filter_by(order_id=order.id, config_id=config.id, stage='product').count() == 1
+
+
+def test_cron_kilka_zaleglych_regul_naraz_daje_jeden_mail(app, db, make_user, make_order, monkeypatch):
+    """Zaległe naraz 8h i 24h po złożeniu → klientka dostaje JEDEN mail,
+    a obie reguły są zapisane jako wysłane (żadna nie wróci w kolejnym przebiegu)."""
+    from modules.offers.reminder_models import PaymentReminderConfig, PaymentReminderLog
+
+    now = utcnow()
+    order = make_order(
+        make_user(email='klient-dwa-naraz@example.com'),
+        total_amount=Decimal('100.00'),
+        order_type='pre_order',
+        created_at=now - timedelta(hours=100),
+    )
+    r8 = PaymentReminderConfig(reminder_type='after_order_placed', hours=8, payment_stage='product', enabled=True)
+    r24 = PaymentReminderConfig(reminder_type='after_order_placed', hours=24, payment_stage='product', enabled=True)
+    db.session.add_all([r8, r24])
+    db.session.commit()
+
+    wyslane = []
+    monkeypatch.setattr('utils.email_sender.send_email_batch_sync',
+                        lambda messages: wyslane.extend(messages) or [True] * len(messages))
+    monkeypatch.setattr('utils.push_manager.PushManager.notify_payment_reminder', lambda *a, **kw: None)
+
+    runner = app.test_cli_runner()
+    result = runner.invoke(args=['check-payment-reminders'])
+    assert result.exit_code == 0, result.output + str(result.exception)
+    assert len(wyslane) == 1
+    assert {l.config_id for l in PaymentReminderLog.query.filter_by(order_id=order.id, stage='product')} == {r8.id, r24.id}
+
+    result = runner.invoke(args=['check-payment-reminders'])
+    assert result.exit_code == 0
+    assert len(wyslane) == 1

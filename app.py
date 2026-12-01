@@ -1006,7 +1006,7 @@ def register_cli_commands(app):
                     elif rule.reminder_type == 'after_order_placed':
                         if stage != 'product':
                             continue  # after_order_placed dotyczy tylko etapu produktu
-                        if order.order_type not in ('on_hand', 'preorder'):
+                        if order.order_type not in ('on_hand', 'pre_order'):
                             continue  # jak przed rozszerzeniem crona — 'exclusive' (strona
                             # sprzedaży) nie ma tu wchodzić: bez zamkniętej sprzedaży i bez
                             # ustalonego terminu klient i tak nie może jeszcze zapłacić
@@ -1023,20 +1023,41 @@ def register_cli_commands(app):
                     if already_sent:
                         continue
 
-                    if dry_run:
-                        click.echo(f"  [DRY RUN] {order.order_number} <- {definition['label']}, {rule.hours}h ({rule.reminder_type})")
-                        sent_count += 1
-                        continue
-
                     pending_reminders.append({
                         'order': order,
                         'config_id': rule.id,
+                        'hours': rule.hours,
                         'stage': stage,
                         'payment_deadline': deadline,
                         'reminder_context': rule.reminder_type,
                         'activity_value': f"Wysłano przypomnienie ({definition['label']}, {rule.hours}h, {rule.reminder_type})",
                         'echo': f"  Wysłano: {order.order_number} ({definition['label']}, {rule.hours}h)",
+                        'dry_echo': f"  [DRY RUN] {order.order_number} <- {definition['label']}, {rule.hours}h ({rule.reminder_type})",
                     })
+
+        # Jedno zamówienie + jeden etap = najwyżej JEDEN mail na przebieg cronu.
+        # Gdy kilka reguł przypada naraz (np. po naprawie pre-orderów zaległe 8h i 24h,
+        # albo termin ustawiony tuż przed czasem — 24h, 5h i 2h jednocześnie), klientka
+        # dostaje tylko najpilniejsze, a pozostałe reguły zapisujemy jako wysłane razem z nim.
+        def _pilnosc(p):
+            if p['reminder_context'] == 'before_deadline':
+                return (0, p['hours'])        # najbliżej terminu = najmniej godzin
+            return (1, -p['hours'])           # po złożeniu: najpóźniejsza reguła
+
+        grupy = {}
+        for p in pending_reminders:
+            grupy.setdefault((p['order'].id, p['stage']), []).append(p)
+        pending_reminders = []
+        for grupa in grupy.values():
+            grupa.sort(key=_pilnosc)
+            glowne = grupa[0]
+            glowne['config_ids'] = [p['config_id'] for p in grupa]
+            pending_reminders.append(glowne)
+
+        if dry_run:
+            for p in pending_reminders:
+                click.echo(p['dry_echo'])
+                sent_count += 1
 
         # Wyślij zebrane przypomnienia JEDNYM połączeniem SMTP (jeden AUTH).
         # Push/log/PaymentReminderLog rejestrujemy DOPIERO po faktycznej wysyłce maila —
@@ -1065,9 +1086,10 @@ def register_cli_commands(app):
                     continue
                 order = p['order']
                 PushManager.notify_payment_reminder(order, payment_deadline=p['payment_deadline'])
-                db.session.add(PaymentReminderLog(
-                    order_id=order.id, config_id=p['config_id'], stage=p['stage']
-                ))
+                for config_id in p['config_ids']:
+                    db.session.add(PaymentReminderLog(
+                        order_id=order.id, config_id=config_id, stage=p['stage']
+                    ))
                 log_activity(
                     action='payment_reminder_sent',
                     entity_type='order',
