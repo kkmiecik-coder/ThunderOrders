@@ -2,9 +2,9 @@
    przycisk „x” ma wariant dark. */
 
 /* --- Wychylenie z obrazkiem: obrazek leży przy pyszczku pupila (place: right | left | up) --- */
-/* Rozmiar obrazka: memy z napisami muszą być czytelne (12.2026: 72 px było za mało). */
+/* Rozmiar obrazka: memy z napisami muszą być czytelne (12.2026: 72 px było za mało, 160 px też). */
 .pet-jokes__peek {
-    --pet-jokes-peek: 160px;
+    --pet-jokes-peek: 200px;
     position: absolute;
     top: 4px;
     width: var(--pet-jokes-peek);
@@ -18,7 +18,7 @@
 .pet-jokes__peek--up { left: 0; top: calc(14px - var(--pet-jokes-peek)); }
 
 @media (max-width: 768px) {
-    .pet-jokes__peek { --pet-jokes-peek: 130px; }
+    .pet-jokes__peek { --pet-jokes-peek: 160px; }
 }
 
 .pet-jokes__img {
