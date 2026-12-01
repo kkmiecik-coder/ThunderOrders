@@ -5063,6 +5063,9 @@ def update_poland_order_deadlines(id):
     from utils.timeutil import parse_pl_input
 
     partia = PolandOrder.query.get_or_404(id)
+    if partia.status == 'anulowane':
+        return jsonify({'success': False,
+                        'error': 'Partia jest anulowana — nie można zmienić terminów.'}), 409
     data = request.get_json(silent=True) or {}
     teraz = datetime.now(timezone.utc)
     zmiany = {}  # etap -> nowy termin (tylko faktycznie zmienione, niepuste)
@@ -5212,7 +5215,8 @@ def update_poland_customs_vat():
             # Termin płatności za Cło/VAT: ustawiany przy naliczeniu, czyszczony przy 'bez cła'
             stary_termin_e3 = poland_order.customs_payment_deadline
             poland_order.customs_payment_deadline = None if no_customs else customs_deadline
-            if customs_deadline is not None and not no_customs and stary_termin_e3 != customs_deadline:
+            if (customs_deadline is not None and not no_customs
+                    and stary_termin_e3 is not None and stary_termin_e3 != customs_deadline):
                 zmienione_terminy_e3.append((poland_order.id, customs_deadline))
 
             updated_orders.append({

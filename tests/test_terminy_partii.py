@@ -166,17 +166,36 @@ def test_strona_partii_renderuje_przycisk_z_terminami(app, db, client, login, ma
     assert 'data-bez-cla="1"' in html
 
 
-def test_hook_customs_vat_wola_tylko_przy_zmianie(app, db, client, login, make_user, make_order,
-                                                  make_product, wywolania):
+def test_hook_customs_vat_wola_tylko_przy_zmianie_istniejacego(app, db, client, login, make_user,
+                                                               make_order, make_product, wywolania):
     from modules.products.models import PolandOrderItem
     po, _, _ = _setup(db, make_user, make_order, make_product)
     item = PolandOrderItem.query.filter_by(poland_order_id=po.id).first()
     login(make_user(role='admin', email='adm@x.pl'))
-    termin = (datetime.now() + timedelta(days=5)).strftime('%Y-%m-%dT%H:%M')
-    body = {'items': [{'poland_order_item_id': item.id, 'customs_vat_percentage': 10}],
-            'customs_payment_deadline': termin}
+    t1 = (datetime.now() + timedelta(days=5)).strftime('%Y-%m-%dT%H:%M')
+    t2 = (datetime.now() + timedelta(days=8)).strftime('%Y-%m-%dT%H:%M')
 
-    assert client.put('/admin/products/api/update-poland-customs-vat', json=body).status_code == 200
+    def body(t):
+        return {'items': [{'poland_order_item_id': item.id, 'customs_vat_percentage': 10}],
+                'customs_payment_deadline': t}
+
+    url = '/admin/products/api/update-poland-customs-vat'
+    assert client.put(url, json=body(t1)).status_code == 200  # pierwsze naliczenie
+    assert wywolania == []
+    assert client.put(url, json=body(t1)).status_code == 200  # ten sam termin
+    assert wywolania == []
+    assert client.put(url, json=body(t2)).status_code == 200  # zmiana istniejącego
     assert [w[0] for w in wywolania] == ['customs_vat']
-    assert client.put('/admin/products/api/update-poland-customs-vat', json=body).status_code == 200
-    assert len(wywolania) == 1
+
+
+def test_anulowana_partia_odmowa_409(app, db, client, login, make_user, make_order,
+                                     make_product, wywolania):
+    po, _, _ = _setup(db, make_user, make_order, make_product)
+    po.status = 'anulowane'
+    db.session.commit()
+    login(make_user(role='admin', email='adm@x.pl'))
+    jutro = (datetime.now() + timedelta(days=5)).strftime('%Y-%m-%dT%H:%M')
+    r = _put(client, po, {'payment_deadline': jutro})
+    assert r.status_code == 409
+    assert 'anulowana' in r.get_json()['error']
+    assert wywolania == []
