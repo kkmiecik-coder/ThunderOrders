@@ -28,6 +28,11 @@ def po_zmianie_terminu(etap, order_ids, nowy_termin):
     from utils.email_manager import EmailManager, kontekst_zamowienia
     from utils.email_sender import prepare_payment_deadline_changed_email, send_email_batch
 
+    if nowy_termin is None:
+        return 0
+    if nowy_termin.tzinfo is None:
+        raise ValueError('nowy_termin musi być aware (UTC)')
+
     order_ids = list(dict.fromkeys(order_ids))
     if not order_ids:
         return 0

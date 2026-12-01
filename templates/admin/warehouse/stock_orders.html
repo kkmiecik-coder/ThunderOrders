@@ -427,6 +427,19 @@
                                         </span>
                                     </td>
                                     <td>
+                                        {% if order.status != 'anulowane' %}
+                                        <button class="btn btn-sm btn-secondary" title="Terminy płatności" aria-label="Terminy płatności"
+                                                data-numer="{{ order.order_number }}"
+                                                data-e2="{{ order.payment_deadline|format_datetime_local if order.payment_deadline else '' }}"
+                                                data-e3="{{ order.customs_payment_deadline|format_datetime_local if order.customs_payment_deadline else '' }}"
+                                                data-bez-cla="{{ '1' if (order.items and order.items|rejectattr('customs_vat_percentage', 'none')|list|length == order.items|length and order.items|rejectattr('customs_vat_percentage', 'equalto', 0)|list|length == 0) else '' }}"
+                                                onclick="openDeadlinesModal({{ order.id }}, this)">
+                                            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                <circle cx="12" cy="12" r="10"></circle>
+                                                <polyline points="12 6 12 12 16 14"></polyline>
+                                            </svg>
+                                        </button>
+                                        {% endif %}
                                         {% if current_user.role == 'admin' and order.status != 'anulowane' %}
                                         <button class="btn btn-sm btn-secondary" title="Podziel partię" onclick="openSplitPolandOrderModal({{ order.id }})">
                                             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -916,6 +929,33 @@
             <button class="btn btn-primary" id="btnConfirmPolandOrder" onclick="confirmPolandOrder()">
                 Potwierdź zamówienie
             </button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Terminy płatności partii -->
+<div id="deadlinesModal" class="modal-overlay">
+    <div class="modal">
+        <div class="modal-header">
+            <h2 class="modal-title" id="deadlinesModalTitle">Terminy płatności</h2>
+            <button class="modal-close" onclick="closeDeadlinesModal()">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+            </button>
+        </div>
+        <div class="modal-body">
+            <p class="deadlines-hint">Terminy w czasie polskim. Po zmianie klientki z nieopłaconym etapem dostaną maila z nowym terminem, a przypomnienia „przed terminem” zaczną się od nowa.</p>
+            <label for="deadlinesE2">Wysyłka z Korei</label>
+            <input type="datetime-local" id="deadlinesE2" class="form-control">
+            <label for="deadlinesE3">Cło/VAT</label>
+            <input type="datetime-local" id="deadlinesE3" class="form-control">
+            <p id="deadlinesE3Note" class="deadlines-hint" hidden>Dla tej partii ustalono „bez cła/VAT” — termin nie dotyczy.</p>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" onclick="closeDeadlinesModal()">Anuluj</button>
+            <button type="button" class="btn btn-primary" id="deadlinesSaveBtn" onclick="submitDeadlines()">Zapisz</button>
         </div>
     </div>
 </div>

@@ -5035,6 +5035,88 @@ def get_poland_orders_customs_bulk():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
+def _zamowienia_partii(partia):
+    """Id zamówień klientek przypiętych do pozycji partii."""
+    ids = {link.order_id
+           for item in partia.items
+           for link in PolandOrderItemOrder.query.filter_by(poland_order_item_id=item.id)}
+    return sorted(ids)
+
+
+def _powiadom_o_terminie_partii(partia_id, etap, nowy_termin):
+    """Woła wspólną reakcję na zmianę terminu PO commicie; błąd nie psuje zapisu."""
+    try:
+        from utils.payment_deadlines import po_zmianie_terminu
+        partia = db.session.get(PolandOrder, partia_id)
+        return po_zmianie_terminu(etap, _zamowienia_partii(partia), nowy_termin)
+    except Exception:
+        current_app.logger.exception('Nie udało się powiadomić o zmianie terminu partii %s', partia_id)
+        return 0
+
+
+@products_bp.route('/api/poland-orders/<int:id>/deadlines', methods=['PUT'])
+@login_required
+@role_required('admin', 'mod')
+def update_poland_order_deadlines(id):
+    """Zmiana terminów płatności E2 (wysyłka z Korei) i E3 (cło/VAT) partii PL."""
+    from datetime import datetime, timezone
+    from utils.timeutil import parse_pl_input
+
+    partia = PolandOrder.query.get_or_404(id)
+    data = request.get_json(silent=True) or {}
+    teraz = datetime.now(timezone.utc)
+    zmiany = {}  # etap -> nowy termin (tylko faktycznie zmienione, niepuste)
+
+    def _wczytaj(klucz, wymagany, komunikat):
+        """Zwraca (ustawic, wartosc, blad)."""
+        if klucz not in data:
+            return False, None, None
+        surowa = data.get(klucz)
+        try:
+            wartosc = parse_pl_input((surowa or '').strip() or None)
+        except (ValueError, TypeError, AttributeError):
+            return False, None, 'Nieprawidłowy format daty terminu płatności.'
+        if wartosc is None:
+            if wymagany:
+                return False, None, komunikat
+            return True, None, None
+        return True, wartosc, None
+
+    ust2, e2, blad = _wczytaj('payment_deadline', True, 'Termin płatności za wysyłkę jest wymagany.')
+    if blad:
+        return jsonify({'success': False, 'error': blad}), 400
+    ust3, e3, blad = _wczytaj('customs_payment_deadline', False, '')
+    if blad:
+        return jsonify({'success': False, 'error': blad}), 400
+
+    if ust2 and e2 != partia.payment_deadline:
+        if e2 <= teraz:
+            return jsonify({'success': False, 'error': 'Termin płatności za wysyłkę musi być w przyszłości.'}), 400
+        zmiany['shipping_kr'] = e2
+    if ust3 and e3 is not None and e3 != partia.customs_payment_deadline:
+        if e3 <= teraz:
+            return jsonify({'success': False, 'error': 'Termin płatności za cło/VAT musi być w przyszłości.'}), 400
+        zmiany['customs_vat'] = e3
+
+    if 'shipping_kr' in zmiany:
+        partia.payment_deadline = zmiany['shipping_kr']
+    if 'customs_vat' in zmiany:
+        partia.customs_payment_deadline = zmiany['customs_vat']
+    elif ust3 and e3 is None:
+        partia.customs_payment_deadline = None
+    db.session.commit()
+
+    maile = 0
+    for etap, termin in zmiany.items():
+        maile += _powiadom_o_terminie_partii(partia.id, etap, termin) or 0
+
+    if zmiany:
+        log_activity(user=current_user, action='poland_order_deadlines_updated',
+                     entity_type='poland_order', entity_id=partia.id,
+                     new_value={etap: t.isoformat() for etap, t in zmiany.items()})
+    return jsonify({'success': True, 'mails': maile})
+
+
 @products_bp.route('/api/update-poland-customs-vat', methods=['PUT'])
 @login_required
 @role_required('admin', 'mod')
@@ -5114,6 +5196,7 @@ def update_poland_customs_vat():
 
         # Przelicz sumy zamówień Poland
         updated_orders = []
+        zmienione_terminy_e3 = []  # [(partia_id, nowy_termin)] — mail po commicie
         for order_id in affected_order_ids:
             poland_order = db.session.get(PolandOrder, order_id)
             if not poland_order:
@@ -5127,7 +5210,10 @@ def update_poland_customs_vat():
             total_product_value = _przelicz_sumy_partii(poland_order)
 
             # Termin płatności za Cło/VAT: ustawiany przy naliczeniu, czyszczony przy 'bez cła'
+            stary_termin_e3 = poland_order.customs_payment_deadline
             poland_order.customs_payment_deadline = None if no_customs else customs_deadline
+            if customs_deadline is not None and not no_customs and stary_termin_e3 != customs_deadline:
+                zmienione_terminy_e3.append((poland_order.id, customs_deadline))
 
             updated_orders.append({
                 'order_id': poland_order.id,
@@ -5158,6 +5244,9 @@ def update_poland_customs_vat():
             }), 409
 
         db.session.commit()
+
+        for partia_id, termin in zmienione_terminy_e3:
+            _powiadom_o_terminie_partii(partia_id, 'customs_vat', termin)
 
         log_activity(
             user=current_user,

@@ -1970,6 +1970,81 @@ function submitSplitPolandOrder() {
         });
 }
 
+// ============================================
+// Terminy płatności partii Polska
+// ============================================
+
+const deadlinesState = { orderId: null, e2: '', e3: '', bezCla: false };
+
+function openDeadlinesModal(orderId, btn) {
+    deadlinesState.orderId = orderId;
+    deadlinesState.e2 = btn.dataset.e2 || '';
+    deadlinesState.e3 = btn.dataset.e3 || '';
+    deadlinesState.bezCla = btn.dataset.bezCla === '1';
+
+    document.getElementById('deadlinesModalTitle').textContent = `Terminy płatności ${btn.dataset.numer || ''}`.trim();
+    document.getElementById('deadlinesE2').value = deadlinesState.e2;
+    const e3 = document.getElementById('deadlinesE3');
+    e3.value = deadlinesState.e3;
+    e3.disabled = deadlinesState.bezCla;
+    document.getElementById('deadlinesE3Note').hidden = !deadlinesState.bezCla;
+    document.getElementById('deadlinesSaveBtn').disabled = false;
+    document.getElementById('deadlinesModal').classList.add('active');
+}
+
+function closeDeadlinesModal() {
+    const modal = document.getElementById('deadlinesModal');
+    if (modal && modal.classList.contains('active')) {
+        modal.classList.add('closing');
+        setTimeout(() => { modal.classList.remove('active', 'closing'); }, 200);
+    }
+}
+
+function submitDeadlines() {
+    const e2 = document.getElementById('deadlinesE2').value;
+    const e3 = document.getElementById('deadlinesE3').value;
+    const body = {};
+    if (e2 !== deadlinesState.e2) body.payment_deadline = e2;
+    if (!deadlinesState.bezCla && e3 !== deadlinesState.e3) body.customs_payment_deadline = e3;
+
+    if (!Object.keys(body).length) {
+        closeDeadlinesModal();
+        return;
+    }
+
+    const przycisk = document.getElementById('deadlinesSaveBtn');
+    przycisk.disabled = true;
+
+    // Bez handleFetchResponse (jak przy podziale) — inaczej 400 z walidacji
+    // zostałby zamieniony na „sesja wygasła".
+    fetch(`/admin/products/api/poland-orders/${deadlinesState.orderId}/deadlines`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
+        body: JSON.stringify(body),
+    })
+        .then(response => response.json().then(data => ({ ok: response.ok, data })))
+        .then(({ ok, data }) => {
+            if (ok && data.success) {
+                if (typeof window.showToast === 'function') {
+                    window.showToast(`Zapisano. Maile do klientek: ${data.mails}`, 'success');
+                }
+                setTimeout(() => { window.location.reload(); }, 800);
+                return;
+            }
+            przycisk.disabled = false;
+            if (typeof window.showToast === 'function') {
+                window.showToast(data.error || 'Nie udało się zapisać terminów', 'error');
+            }
+        })
+        .catch(error => {
+            console.error('Deadlines error:', error);
+            przycisk.disabled = false;
+            if (typeof window.showToast === 'function') {
+                window.showToast('Wystąpił błąd podczas zapisu terminów', 'error');
+            }
+        });
+}
+
 function deleteOrder(orderId) { _deleteOrder('proxy', orderId); }
 function deletePolandOrder(orderId) { _deleteOrder('polska', orderId); }
 

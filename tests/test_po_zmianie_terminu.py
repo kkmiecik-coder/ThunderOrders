@@ -169,3 +169,24 @@ def test_szablon_renderuje(app):
     assert msg.subject == 'Nowy termin płatności — ThunderOrders'
     assert 'PO/00000042' in msg.html
     assert '02.12.2026 23:59' in msg.html
+
+
+def test_none_nic_nie_robi(app, db, make_user, make_order, make_product, wyslane):
+    from modules.offers.reminder_models import PaymentReminderLog
+    from utils.payment_deadlines import po_zmianie_terminu
+
+    order = _zamowienie_e3(db, make_user, make_order, make_product)
+    _logi(db, order)
+    przed = PaymentReminderLog.query.count()
+
+    assert po_zmianie_terminu('customs_vat', [order.id], None) == 0
+    assert PaymentReminderLog.query.count() == przed
+    assert wyslane == []
+
+
+def test_naive_odrzucony(app, db, make_user, make_order, make_product, wyslane):
+    from utils.payment_deadlines import po_zmianie_terminu
+
+    order = _zamowienie_e3(db, make_user, make_order, make_product)
+    with pytest.raises(ValueError):
+        po_zmianie_terminu('customs_vat', [order.id], datetime(2026, 12, 2, 22, 59))
