@@ -5043,14 +5043,24 @@ def _zamowienia_partii(partia):
     return sorted(ids)
 
 
-def _powiadom_o_terminie_partii(partia_id, etap, nowy_termin):
-    """Woła wspólną reakcję na zmianę terminu PO commicie; błąd nie psuje zapisu."""
+def _powiadom_o_terminach_partii(zmiany):
+    """Woła wspólną reakcję na zmianę terminów PO commicie; błąd nie psuje zapisu.
+
+    zmiany: [(partia_id, etap, nowy_termin)] — wszystko z JEDNEJ zmiany admina idzie
+    jednym wywołaniem, żeby klientka dostała jeden mail (także E2 + E3 naraz albo
+    zbiorcze cło kilku partii).
+    """
+    if not zmiany:
+        return 0
     try:
-        from utils.payment_deadlines import po_zmianie_terminu
-        partia = db.session.get(PolandOrder, partia_id)
-        return po_zmianie_terminu(etap, _zamowienia_partii(partia), nowy_termin)
+        from utils.payment_deadlines import po_zmianie_terminow
+        krotki = [(etap, _zamowienia_partii(db.session.get(PolandOrder, partia_id)), termin)
+                  for partia_id, etap, termin in zmiany]
+        return po_zmianie_terminow(krotki)
     except Exception:
-        current_app.logger.exception('Nie udało się powiadomić o zmianie terminu partii %s', partia_id)
+        db.session.rollback()
+        current_app.logger.exception('Nie udało się powiadomić o zmianie terminów partii %s',
+                                     sorted({partia_id for partia_id, _, _ in zmiany}))
         return 0
 
 
@@ -5109,9 +5119,8 @@ def update_poland_order_deadlines(id):
         partia.customs_payment_deadline = None
     db.session.commit()
 
-    maile = 0
-    for etap, termin in zmiany.items():
-        maile += _powiadom_o_terminie_partii(partia.id, etap, termin) or 0
+    maile = _powiadom_o_terminach_partii(
+        [(partia.id, etap, termin) for etap, termin in zmiany.items()]) or 0
 
     if zmiany:
         log_activity(user=current_user, action='poland_order_deadlines_updated',
@@ -5249,8 +5258,8 @@ def update_poland_customs_vat():
 
         db.session.commit()
 
-        for partia_id, termin in zmienione_terminy_e3:
-            _powiadom_o_terminie_partii(partia_id, 'customs_vat', termin)
+        _powiadom_o_terminach_partii(
+            [(partia_id, 'customs_vat', termin) for partia_id, termin in zmienione_terminy_e3])
 
         log_activity(
             user=current_user,

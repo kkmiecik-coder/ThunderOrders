@@ -86,3 +86,24 @@ def test_blad_powiadomienia_nie_psuje_zapisu(client, db, make_user, make_order, 
     sr, _ = _zlecenie(db, make_user, make_order, STARY)
     r = _put(client, db, make_user, login, sr, '2026-12-30T23:59')
     assert r.status_code == 200, r.get_json()
+
+
+def test_zmiana_na_termin_z_przeszlosci_bez_wolania(client, db, make_user, make_order, login, wolania):
+    """Termin w przeszłości to korekta zapisu, nie nowy termin do zapłaty — bez maila."""
+    sr, _ = _zlecenie(db, make_user, make_order, STARY)
+    r = _put(client, db, make_user, login, sr, '2020-01-15T23:59')
+    assert r.status_code == 200, r.get_json()
+    assert wolania == []
+
+
+def test_blad_powiadomienia_wycofuje_sesje(client, db, make_user, make_order, login, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError('smtp')
+    monkeypatch.setattr('utils.payment_deadlines.po_zmianie_terminu', boom)
+    sr, _ = _zlecenie(db, make_user, make_order, STARY)
+    rollbacki = []
+    oryginal = db.session.rollback
+    monkeypatch.setattr(db.session, 'rollback', lambda: (rollbacki.append(1), oryginal())[1])
+    r = _put(client, db, make_user, login, sr, '2026-12-30T23:59')
+    assert r.status_code == 200, r.get_json()
+    assert rollbacki, 'po błędzie powiadomienia sesja musi być wycofana'

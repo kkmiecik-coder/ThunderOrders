@@ -4274,13 +4274,15 @@ def admin_update_shipping_request(shipping_request_id):
 
 def _powiadom_o_terminie_zlecenia(sr, nowy_termin):
     """Wspólna reakcja na zmianę terminu PO commicie; błąd nie psuje zapisu."""
+    numer = sr.request_number
     try:
         from utils.payment_deadlines import po_zmianie_terminu
         order_ids = [link.order_id for link in sr.request_orders]
         return po_zmianie_terminu('domestic_shipping', order_ids, nowy_termin)
     except Exception:
+        db.session.rollback()
         current_app.logger.exception(
-            'Nie udało się powiadomić o zmianie terminu zlecenia %s', sr.request_number)
+            'Nie udało się powiadomić o zmianie terminu zlecenia %s', numer)
         return 0
 
 
@@ -4451,7 +4453,8 @@ def _zapisz_zlecenie_wysylki(sr, data):
 
     db.session.commit()
 
-    if nowy_termin is not None:
+    # Termin z przeszłości to korekta zapisu, nie nowy termin do zapłaty — bez maila.
+    if nowy_termin is not None and nowy_termin > utcnow():
         _powiadom_o_terminie_zlecenia(sr, nowy_termin)
 
     # Auto-status: czeka_na_wycene → czeka_na_oplacenie after pricing
