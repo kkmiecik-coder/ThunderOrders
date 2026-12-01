@@ -997,6 +997,11 @@ def register_cli_commands(app):
                     if rule.reminder_type == 'before_deadline':
                         if deadline is None:
                             continue
+                        # Po terminie „X godzin przed terminem” nie ma sensu — klient
+                        # dostałby „zostało kilka godzin” o terminie, który już minął
+                        # (np. po ponownym włączeniu reguły albo późnym ustawieniu terminu).
+                        if deadline <= now:
+                            continue
                         trigger_time = deadline - timedelta(hours=rule.hours)
                     elif rule.reminder_type == 'after_order_placed':
                         if stage != 'product':
