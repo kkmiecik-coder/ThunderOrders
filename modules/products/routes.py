@@ -3653,6 +3653,18 @@ def update_poland_order_status(order_id):
         if new_status == 'dostarczone_gom' and old_status != 'dostarczone_gom':
             emails_sent = _update_client_orders_on_gom_delivery() or 0
 
+        # Anulowanie (lub wznowienie) partii zmienia kolejkę — odśwież przypięcia
+        if (new_status == 'anulowane') != (old_status == 'anulowane'):
+            from modules.products.poland_links import odswiez_przypiecia_produktow, PROG_PRZYPIEC
+            if (new_status == 'anulowane' and poland_order.created_at
+                    and poland_order.created_at >= PROG_PRZYPIEC):
+                # anulowana partia wypada z kolejki — jej przypięcia znikają
+                PolandOrderItemOrder.query.filter(
+                    PolandOrderItemOrder.poland_order_item_id.in_([i.id for i in poland_order.items])
+                ).delete(synchronize_session='fetch')
+            db.session.flush()
+            odswiez_przypiecia_produktow({i.product_id for i in poland_order.items if i.product_id})
+
         db.session.commit()
 
         log_activity(
@@ -3705,7 +3717,12 @@ def delete_poland_order(id):
                 if client_order.stage_3_status in ('none', 'rejected'):
                     client_order.customs_vat_sale_cost = 0
 
+        produkty_partii = {i.product_id for i in poland_order.items if i.product_id}
         db.session.delete(poland_order)
+        db.session.flush()
+
+        from modules.products.poland_links import odswiez_przypiecia_produktow
+        odswiez_przypiecia_produktow(produkty_partii)
 
         if proxy_order:
             if proxy_order.order_type == 'polska':
@@ -3914,6 +3931,10 @@ def split_poland_order(id):
             rodzic_partii.shipping_cost_declared = zadeklarowana
             rodzic_partii.shipping_cost_total = faktyczna
             rodzic_partii.shipping_cost_difference = faktyczna - zadeklarowana
+
+        # Nowa partia stoi w kolejce w miejscu oryginału — odśwież przypięcia
+        from modules.products.poland_links import odswiez_przypiecia_produktow
+        odswiez_przypiecia_produktow({p['product_id'] for p in przeniesione if p['product_id']})
 
         db.session.commit()
 
@@ -4516,6 +4537,11 @@ def _distribute_proxy_shipping_to_client_orders(product_shipping_costs):
         order.proxy_shipping_cost = new_total
         updated_orders[order.id] = {'old': old_cost, 'new': float(new_total)}
 
+    # Kolejka partii mogła się zmienić razem z kosztami — odśwież przypięcia
+    # (terminy płatności zamówień idą za przypięciami). Kwot nie rusza.
+    from modules.products.poland_links import odswiez_przypiecia_produktow
+    odswiez_przypiecia_produktow(affected_product_ids)
+
     return updated_orders
 
 
@@ -4568,6 +4594,9 @@ def _distribute_customs_vat_to_client_orders(product_customs_percentages):
                 'new': float(customs_total)
             }
             order.customs_vat_sale_cost = customs_total
+
+    from modules.products.poland_links import odswiez_przypiecia_produktow
+    odswiez_przypiecia_produktow(product_ids)
 
     return updated_customs
 
