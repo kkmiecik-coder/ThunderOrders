@@ -1806,6 +1806,56 @@ def offers_duplicate(page_id):
 
 
 # ============================================
+# Termin płatności na otwartej stronie sprzedaży
+# ============================================
+
+def _powiadom_o_terminie_strony(page_id, nowy_termin):
+    """Woła wspólną reakcję na zmianę terminu PO commicie; błąd nie psuje zapisu."""
+    try:
+        from utils.payment_deadlines import po_zmianie_terminu
+        from modules.orders.models import Order
+        ids = [oid for (oid,) in db.session.query(Order.id).filter(
+            Order.offer_page_id == page_id, Order.status != 'anulowane').all()]
+        return po_zmianie_terminu('product', ids, nowy_termin)
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception('Nie udało się powiadomić o terminie płatności strony %s', page_id)
+        return 0
+
+
+@admin_bp.route('/offers/<int:page_id>/payment-deadline', methods=['POST'])
+@login_required
+@admin_required
+def offers_set_payment_deadline(page_id):
+    """Ustawia/czyści termin płatności otwartej strony (poza autozapisem, żeby nie słać maili za każdym wyborem daty)."""
+    page = OfferPage.query.get_or_404(page_id)
+    # Exclusive: klientki płacą dopiero po zamknięciu, a termin podaje okno zamknięcia
+    # (i maile zamknięcia) — tu go nie ustawiamy.
+    if page.page_type != 'preorder':
+        return jsonify({'success': False,
+                        'error': 'Termin płatności dla strony exclusive ustawiasz przy zamykaniu strony.'}), 400
+    data = request.get_json(silent=True) or {}
+    try:
+        nowy = parse_pl_input(data.get('payment_deadline'))
+    except (ValueError, TypeError):
+        return jsonify({'success': False, 'error': 'Nieprawidłowy format daty terminu płatności.'}), 400
+
+    if nowy is not None and nowy <= utcnow():
+        return jsonify({'success': False, 'error': 'Termin płatności musi być w przyszłości.'}), 400
+
+    if nowy == page.payment_deadline:
+        return jsonify({'success': True, 'mails': 0})
+
+    page.payment_deadline = nowy
+    db.session.commit()
+
+    maile = 0
+    if nowy is not None:
+        maile = _powiadom_o_terminie_strony(page.id, nowy) or 0
+    return jsonify({'success': True, 'mails': maile})
+
+
+# ============================================
 # Całkowite zamknięcie strony Offers
 # ============================================
 

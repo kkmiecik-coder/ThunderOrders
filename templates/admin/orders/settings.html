@@ -712,6 +712,16 @@
                                     <span class="email-toggle-slider"></span>
                                 </label>
                             </div>
+                            <div class="email-notif-item">
+                                <div class="email-notif-info">
+                                    <div class="email-notif-name">Zmiana terminu płatności</div>
+                                    <div class="email-notif-desc">Mail do klientki, gdy zmieni się termin płatności jej zamówienia</div>
+                                </div>
+                                <label class="email-toggle-switch">
+                                    <input type="checkbox" class="email-notif-toggle" data-key="notify_payment_deadline_changed" {{ 'checked' if email_notif_config.get('notify_payment_deadline_changed', true) != false }}>
+                                    <span class="email-toggle-slider"></span>
+                                </label>
+                            </div>
                         </div>
                     </div>
 

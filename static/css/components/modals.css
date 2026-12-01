@@ -6944,3 +6944,38 @@ html.pet-rig-rm .pets-window { transition: none; animation: none; }
 [data-theme="dark"] .transfer-item {
     background: rgba(255, 255, 255, 0.04);
 }
+
+/* ==========================================================================
+   Okno terminów płatności partii (zakładka Polska)
+   ========================================================================== */
+
+.deadlines-hint {
+    margin: 0 0 12px;
+    font-size: 13px;
+    color: #6b7280;
+}
+
+#deadlinesModal .modal-body label {
+    display: block;
+    margin: 12px 0 4px;
+    font-size: 12px;
+    color: #6b7280;
+}
+
+#deadlinesModal .form-control {
+    min-height: 44px;
+}
+
+#deadlinesModal .form-control:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+#deadlinesModal .modal-footer .btn {
+    min-height: 44px;
+}
+
+[data-theme="dark"] .deadlines-hint,
+[data-theme="dark"] #deadlinesModal .modal-body label {
+    color: #9ca3af;
+}

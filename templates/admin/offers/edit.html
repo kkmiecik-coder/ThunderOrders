@@ -156,6 +156,22 @@
                         <small class="form-hint">Puste = bez limitu czasu</small>
                     </div>
 
+                    {% if page.page_type == 'preorder' %}
+                    {# Tylko pre-order: dla exclusive termin ustawia okno „Zamknij całkowicie”. #}
+                    <div class="form-group">
+                        <label for="paymentDeadline">Termin płatności <span class="tz-hint">(czas polski)</span></label>
+                        <div class="payment-deadline-row">
+                            <input type="datetime-local" id="paymentDeadline" class="form-input"
+                                   data-no-autosave="1" data-payment-deadline="{{ page.payment_deadline|format_datetime_local if page.payment_deadline else '' }}"
+                                   value="{{ page.payment_deadline|format_datetime_local if page.payment_deadline else '' }}"
+                                   {% if page.is_fully_closed %}disabled{% endif %}>
+                            <button type="button" class="btn btn-secondary" id="btnSavePaymentDeadline"
+                                    {% if page.is_fully_closed %}disabled{% endif %}>Zapisz termin</button>
+                        </div>
+                        <small class="form-hint">Opcjonalny. Zapisuje się osobnym przyciskiem. Zmiana terminu wysyła klientkom z nieopłaconymi zamówieniami e-mail; wyczyszczenie usuwa termin bez maila.</small>
+                    </div>
+                    {% endif %}
+
                     <!-- 1. Powiadomienie klientów przy publikacji -->
                     <div class="setting-box">
                         <div class="setting-box-header">

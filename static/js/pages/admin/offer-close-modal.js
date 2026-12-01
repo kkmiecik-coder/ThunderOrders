@@ -30,9 +30,11 @@
         return 'stron';
     }
 
-    function resetDeadlineFields() {
-        document.getElementById('paymentDeadlineDate').value = '';
-        document.getElementById('paymentDeadlineTime').value = '23:59';
+    // prefill: opcjonalny termin strony 'RRRR-MM-DDTGG:MM' (czas polski); brak = pusta data i 23:59
+    function resetDeadlineFields(prefill) {
+        const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(prefill || '');
+        document.getElementById('paymentDeadlineDate').value = m ? m[1] : '';
+        document.getElementById('paymentDeadlineTime').value = m ? m[2] : '23:59';
         document.getElementById('deadlineError').style.display = 'none';
     }
 
@@ -93,7 +95,7 @@
         }).then(r => r.json());
     }
 
-    window.openCloseModal = function (pageId, pageName, pageType) {
+    window.openCloseModal = function (pageId, pageName, pageType, paymentDeadline) {
         closePageId = pageId;
         bulkCloseIds = null; // tryb pojedynczy — wyzeruj ewentualny stan zbiorczy
         document.getElementById('closePageName').textContent = pageName;
@@ -106,7 +108,7 @@
             ? 'Po zamknięciu nie będzie możliwości wznowienia sprzedaży.'
             : 'Po zamknięciu nie będzie możliwości wznowienia sprzedaży ani zmiany alokacji produktów.';
 
-        resetDeadlineFields();
+        resetDeadlineFields(paymentDeadline);
         document.getElementById('closeModal').classList.add('active');
     };
 

@@ -4329,3 +4329,21 @@
         min-height: 44px;
     }
 }
+
+/* Termin płatności: pole + osobny przycisk zapisu (poza autozapisem) */
+.payment-deadline-row {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+}
+
+.payment-deadline-row .form-input {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.payment-deadline-row .btn {
+    flex: 0 0 auto;
+    min-height: 44px;
+    white-space: nowrap;
+}

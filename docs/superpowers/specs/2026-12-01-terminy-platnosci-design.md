@@ -156,9 +156,10 @@ Push: nie w tym projekcie (push i tak nie działa od 06.2026 — osobny problem)
   bo autozapis przy wybieraniu daty zapisywałby pośrednie wartości i wysyłał kilka maili.
   Zapis do `OfferPage.payment_deadline`. Pusty = usunięcie terminu (bez maila). Termin w
   przeszłości → odmowa z komunikatem.
-- Pole pokazujemy dla obu typów stron. *Decyzja Claude: dla exclusive klientki i tak nie
-  zapłacą przed zamknięciem, ale wpisany wcześniej termin po prostu przejdzie do okna
-  zamknięcia.*
+- Pole tylko dla stron **pre-order**. Dla exclusive termin ustawia się jak dotąd w oknie
+  „Zamknij całkowicie”, a endpoint odmawia (400). *Decyzja Claude po przeglądzie końcowym:
+  na otwartej stronie exclusive klientka nie może jeszcze zapłacić, a mail „nowy termin”
+  i przypomnienia cronu (bez bramki na otwartą stronę) by ją myliły.*
 - Okno „Zamknij całkowicie” (`offer-close-modal.js`): gdy strona ma termin, pola są nim
   wypełnione (dziś zawsze puste + 23:59). Walidacja bez zmian (termin wymagany, w
   przyszłości).
