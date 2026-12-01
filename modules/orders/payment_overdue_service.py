@@ -79,23 +79,20 @@ def get_order_overdue_stages(order, now=None):
     return overdue
 
 
-def get_overdue_orders_summary():
-    """Zwraca aktywne zamówienia z >=1 zaległym etapem, najdłużej zalegające pierwsze.
+def _load_active_orders_preloaded():
+    """Aktywne (nie zamknięte) zamówienia z zbiorczo dociągniętymi relacjami.
 
     Dociąga relacje (offer_page, shipping_request_orders,
     PolandOrderItemOrder → PolandOrderItem → PolandOrder, PaymentConfirmation)
     zbiorczo przed pętlą, zamiast per-zamówienie —
     inaczej to N+1 zapytań (2000+ zamówień x kilka lazy-loadów w
     get_order_overdue_stages = kilkanaście tysięcy zapytań, kilkanaście
-    sekund na dashboardzie admina).
+    sekund na dashboardzie admina). Ustawia `_cached_poland_items`
+    i `_cached_payment_confirmations` na każdym zamówieniu.
     """
     from sqlalchemy.orm import joinedload, selectinload
     from modules.orders.models import Order, ShippingRequestOrder, PaymentConfirmation
     from modules.products.models import PolandOrderItem, PolandOrderItemOrder
-
-    now = utcnow()
-    results = []
-
     from utils.offer_closure import CLOSED_ORDER_STATUSES
 
     orders = Order.query.filter(~Order.status.in_(CLOSED_ORDER_STATUSES)).options(
@@ -133,6 +130,15 @@ def get_overdue_orders_summary():
     for order in orders:
         order._cached_poland_items = poland_items_by_order_id.get(order.id, [])
         order._cached_payment_confirmations = confirmations_by_order_id.get(order.id, {})
+    return orders
+
+
+def get_overdue_orders_summary():
+    """Zwraca aktywne zamówienia z >=1 zaległym etapem, najdłużej zalegające pierwsze."""
+    now = utcnow()
+    results = []
+
+    for order in _load_active_orders_preloaded():
         stages = get_order_overdue_stages(order, now=now)
         if not stages:
             continue
@@ -145,3 +151,64 @@ def get_overdue_orders_summary():
 
     results.sort(key=lambda r: r['primary_stage']['days_overdue'], reverse=True)
     return results
+
+
+def _zrodlo_etapu(order, stage):
+    """Skąd miałby się wziąć termin etapu — do pokazania adminowi na liście."""
+    if stage == 'product':
+        return order.offer_page.name if order.offer_page else 'brak strony sprzedaży'
+    if stage in ('shipping_kr', 'customs_vat'):
+        numery = []
+        for item in order._get_poland_items():
+            if item and item.poland_order and item.poland_order.order_number not in numery:
+                numery.append(item.poland_order.order_number)
+        return ', '.join(numery) if numery else 'brak przypięcia do partii'
+    numery = [sro.shipping_request.request_number for sro in order.shipping_request_orders
+              if sro.shipping_request]
+    return ', '.join(numery) if numery else 'brak zlecenia'
+
+
+def get_orders_missing_deadline():
+    """Etapy z kwotą do zapłaty, ale bez ustalonego terminu płatności.
+
+    Zwraca {'bledy': [...], 'preordery_otwarte': [...]}. Etap liczy się, gdy
+    dotyczy zamówienia, kwota > 0, status 'none'/'rejected' i brak terminu.
+    E1: błąd tylko gdy strona sprzedaży jest zamknięta (wtedy termin już
+    powinien być); przy otwartej stronie pre-order trafia do listy
+    informacyjnej, exclusive jest pomijany, a zamówienia bez strony nie mają
+    stałego terminu (przypomnienie liczone od złożenia).
+    """
+    bledy = []
+    preordery_otwarte = []
+
+    for order in _load_active_orders_preloaded():
+        for stage, definition in STAGE_DEFINITIONS.items():
+            if not definition['applies'](order):
+                continue
+            if definition['status'](order) not in ('none', 'rejected'):
+                continue
+            amount = definition['amount'](order)
+            if not amount or amount <= 0:
+                continue
+            if definition['deadline'](order) is not None:
+                continue
+
+            wiersz = {
+                'order': order,
+                'stage': stage,
+                'stage_label': definition['label'],
+                'amount': amount,
+                'zrodlo': _zrodlo_etapu(order, stage),
+            }
+            if stage == 'product':
+                page = order.offer_page
+                if page is None:
+                    continue
+                if page.is_fully_closed:
+                    bledy.append(wiersz)
+                elif order.order_type == 'pre_order':
+                    preordery_otwarte.append(wiersz)
+                continue
+            bledy.append(wiersz)
+
+    return {'bledy': bledy, 'preordery_otwarte': preordery_otwarte}
