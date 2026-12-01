@@ -1376,6 +1376,22 @@ def prepare_payment_reminder_email(user_email, user_name, order_number, unpaid_s
     )
 
 
+def prepare_payment_deadline_changed_email(user_email, user_name, pozycje, log_context=None):
+    """Buduje Message „nowy termin płatności” (bez wysyłania) — do batch sendingu.
+
+    pozycje: lista słowników {'order_number', 'stage_label', 'amount', 'deadline', 'url'};
+    jedna wiadomość obejmuje wszystkie zamówienia klientki dotknięte jedną zmianą terminu.
+    """
+    return prepare_email(
+        to=user_email,
+        subject='Nowy termin płatności — ThunderOrders',
+        template='payment_deadline_changed',
+        log_context=log_context,
+        user_name=user_name,
+        pozycje=pozycje,
+    )
+
+
 def send_deadline_exceeded_email(to_email, page_name, payment_deadline, orders):
     """Wysyła email do admina o przekroczonym terminie płatności."""
     return send_email(
