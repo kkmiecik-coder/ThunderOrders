@@ -133,12 +133,18 @@ def _load_active_orders_preloaded():
     return orders
 
 
-def get_overdue_orders_summary():
-    """Zwraca aktywne zamówienia z >=1 zaległym etapem, najdłużej zalegające pierwsze."""
+def get_overdue_orders_summary(orders=None):
+    """Zwraca aktywne zamówienia z >=1 zaległym etapem, najdłużej zalegające pierwsze.
+
+    `orders` — opcjonalna, już wczytana lista (z `_load_active_orders_preloaded`),
+    żeby dashboard nie ładował wszystkiego dwa razy; None = wczytaj sam.
+    """
     now = utcnow()
     results = []
 
-    for order in _load_active_orders_preloaded():
+    if orders is None:
+        orders = _load_active_orders_preloaded()
+    for order in orders:
         stages = get_order_overdue_stages(order, now=now)
         if not stages:
             continue
@@ -168,7 +174,7 @@ def _zrodlo_etapu(order, stage):
     return ', '.join(numery) if numery else 'brak zlecenia'
 
 
-def get_orders_missing_deadline():
+def get_orders_missing_deadline(orders=None):
     """Etapy z kwotą do zapłaty, ale bez ustalonego terminu płatności.
 
     Zwraca {'bledy': [...], 'preordery_otwarte': [...]}. Etap liczy się, gdy
@@ -181,7 +187,9 @@ def get_orders_missing_deadline():
     bledy = []
     preordery_otwarte = []
 
-    for order in _load_active_orders_preloaded():
+    if orders is None:
+        orders = _load_active_orders_preloaded()
+    for order in orders:
         for stage, definition in STAGE_DEFINITIONS.items():
             if not definition['applies'](order):
                 continue

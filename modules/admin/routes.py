@@ -307,12 +307,12 @@ def dashboard():
     shipping_alerts = get_shipping_alert_counts()
 
     # 11. Zaległości płatnicze (kafelek "Zaległości płatnicze")
-    from modules.orders.payment_overdue_service import get_overdue_orders_summary
-    overdue_payments_count = len(get_overdue_orders_summary())
+    from modules.orders import payment_overdue_service as pos
+    aktywne_zamowienia = pos._load_active_orders_preloaded()  # jedno ciężkie wczytanie dla obu kafelków
+    overdue_payments_count = len(pos.get_overdue_orders_summary(aktywne_zamowienia))
 
     # 12. Strażnik "kwota bez terminu płatności"
-    from modules.orders.payment_overdue_service import get_orders_missing_deadline
-    missing_deadline_count = len(get_orders_missing_deadline()['bledy'])
+    missing_deadline_count = len(pos.get_orders_missing_deadline(aktywne_zamowienia)['bledy'])
 
     return render_template(
         'admin/dashboard.html',
