@@ -96,7 +96,7 @@
                 </a>
                 {% else %}
                     {% if current_user.role == 'admin' %}
-                    <button type="button" class="btn-action-mobile" data-page-id="{{ page.id }}" data-page-name="{{ page.name }}" data-page-type="{{ page.page_type }}" onclick="openCloseModal(this.dataset.pageId, this.dataset.pageName, this.dataset.pageType)">
+                    <button type="button" class="btn-action-mobile" data-page-id="{{ page.id }}" data-page-name="{{ page.name }}" data-page-type="{{ page.page_type }}" data-payment-deadline="{{ page.payment_deadline|format_datetime_local if page.payment_deadline else '' }}" onclick="openCloseModal(this.dataset.pageId, this.dataset.pageName, this.dataset.pageType, this.dataset.paymentDeadline)">
                         <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a2 2 0 0 1 2 2v4H6V3a2 2 0 0 1 2-2zm3 6V3a3 3 0 0 0-6 0v4a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/></svg>
                         Zamknij
                     </button>
@@ -309,8 +309,8 @@
                                 <!-- Close completely button - for ended but not closed pages -->
                                 {% if current_user.role == 'admin' %}
                                 <button type="button" class="btn-action btn-close-complete"
-                                        data-page-id="{{ page.id }}" data-page-name="{{ page.name }}" data-page-type="{{ page.page_type }}"
-                                        onclick="openCloseModal(this.dataset.pageId, this.dataset.pageName, this.dataset.pageType)"
+                                        data-page-id="{{ page.id }}" data-page-name="{{ page.name }}" data-page-type="{{ page.page_type }}" data-payment-deadline="{{ page.payment_deadline|format_datetime_local if page.payment_deadline else '' }}"
+                                        onclick="openCloseModal(this.dataset.pageId, this.dataset.pageName, this.dataset.pageType, this.dataset.paymentDeadline)"
                                         title="Zamknij całkowicie">
                                     <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
                                         <path d="M8 1a2 2 0 0 1 2 2v4H6V3a2 2 0 0 1 2-2zm3 6V3a3 3 0 0 0-6 0v4a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/>

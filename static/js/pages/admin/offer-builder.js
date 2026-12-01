@@ -46,9 +46,12 @@ function initOfferBuilder(config) {
 
     // Mark dirty on any input change
     document.querySelectorAll('.builder-sidebar input, .builder-sidebar textarea, .section-card input, .section-card textarea, .section-card select').forEach(el => {
+        if (el.hasAttribute('data-no-autosave')) return; // np. termin płatności — własny przycisk zapisu
         el.addEventListener('change', markDirty);
         el.addEventListener('input', markDirty);
     });
+
+    setupPaymentDeadlineSave();
 
     // Warn before leaving if dirty
     window.addEventListener('beforeunload', function(e) {
@@ -3331,3 +3334,39 @@ document.addEventListener('click', function(e) {
         closeCreateGroupModal();
     }
 });
+
+
+/**
+ * Termin płatności otwartej strony — zapis osobnym przyciskiem (poza autozapisem),
+ * bo autozapis przy wybieraniu daty zapisałby wartości pośrednie i wysłał kilka maili.
+ */
+function setupPaymentDeadlineSave() {
+    const input = document.getElementById('paymentDeadline');
+    const btn = document.getElementById('btnSavePaymentDeadline');
+    if (!input || !btn) return;
+
+    btn.addEventListener('click', async function() {
+        btn.disabled = true;
+        try {
+            const response = await fetch(`/admin/offers/${builderConfig.pageId}/payment-deadline`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': builderConfig.csrfToken
+                },
+                body: JSON.stringify({ payment_deadline: input.value || null })
+            });
+            const result = await response.json();
+            if (result.success) {
+                const info = input.value ? 'Termin płatności zapisany' : 'Termin płatności usunięty';
+                showToast(result.mails > 0 ? `${info} (wysłano maile: ${result.mails})` : info, 'success');
+            } else {
+                showToast(result.error || 'Nie udało się zapisać terminu', 'error');
+            }
+        } catch (err) {
+            showToast('Błąd połączenia — termin nie został zapisany', 'error');
+        } finally {
+            btn.disabled = false;
+        }
+    });
+}
