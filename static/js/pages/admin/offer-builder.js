@@ -3339,6 +3339,8 @@ document.addEventListener('click', function(e) {
 /**
  * Termin płatności otwartej strony — zapis osobnym przyciskiem (poza autozapisem),
  * bo autozapis przy wybieraniu daty zapisałby wartości pośrednie i wysłał kilka maili.
+ * Pole jest tylko na stronach pre-order — na exclusive go nie ma (termin ustawia
+ * okno zamknięcia), więc funkcja po prostu nic nie robi.
  */
 function setupPaymentDeadlineSave() {
     const input = document.getElementById('paymentDeadline');

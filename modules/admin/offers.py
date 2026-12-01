@@ -1829,6 +1829,11 @@ def _powiadom_o_terminie_strony(page_id, nowy_termin):
 def offers_set_payment_deadline(page_id):
     """Ustawia/czyści termin płatności otwartej strony (poza autozapisem, żeby nie słać maili za każdym wyborem daty)."""
     page = OfferPage.query.get_or_404(page_id)
+    # Exclusive: klientki płacą dopiero po zamknięciu, a termin podaje okno zamknięcia
+    # (i maile zamknięcia) — tu go nie ustawiamy.
+    if page.page_type != 'preorder':
+        return jsonify({'success': False,
+                        'error': 'Termin płatności dla strony exclusive ustawiasz przy zamykaniu strony.'}), 400
     data = request.get_json(silent=True) or {}
     try:
         nowy = parse_pl_input(data.get('payment_deadline'))

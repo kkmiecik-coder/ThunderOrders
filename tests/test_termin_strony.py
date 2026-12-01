@@ -127,3 +127,40 @@ def test_okno_zamkniecia_wypelnione(app, db, client, login, make_user, strona):
     html = client.get(f'/admin/offers/{strona.id}/edit').get_data(as_text=True)
     assert 'id="paymentDeadline"' in html
     assert 'value="2030-01-15T12:30"' in html
+
+
+@pytest.fixture
+def strona_exclusive(db, make_user):
+    from modules.offers.models import OfferPage
+    page = OfferPage(name='Excl', token='tok-termin-excl', page_type='exclusive', status='active',
+                     created_by=make_user(role='admin', profile_completed=True).id)
+    db.session.add(page)
+    db.session.commit()
+    return page
+
+
+def test_exclusive_odmowa_400(app, db, client, login, make_user, make_order, strona_exclusive, wywolania):
+    make_order(make_user(email='e@x.pl'), status='oczekujace', offer_page_id=strona_exclusive.id)
+    login(make_user(role='admin', email='adm@x.pl', profile_completed=True))
+
+    r = _post(client, strona_exclusive, {'payment_deadline': _za(5)})
+    assert r.status_code == 400
+    assert r.get_json()['error'] == ('Termin płatności dla strony exclusive ustawiasz '
+                                     'przy zamykaniu strony.')
+    db.session.refresh(strona_exclusive)
+    assert strona_exclusive.payment_deadline is None
+    assert wywolania == []
+
+
+def test_edytor_exclusive_bez_pola_terminu(app, db, client, login, make_user, strona_exclusive):
+    login(make_user(role='admin', email='adm@x.pl', profile_completed=True))
+    html = client.get(f'/admin/offers/{strona_exclusive.id}/edit').get_data(as_text=True)
+    assert 'id="paymentDeadline"' not in html
+    assert 'id="btnSavePaymentDeadline"' not in html
+
+
+def test_edytor_preorder_z_polem_terminu(app, db, client, login, make_user, strona):
+    login(make_user(role='admin', email='adm@x.pl', profile_completed=True))
+    html = client.get(f'/admin/offers/{strona.id}/edit').get_data(as_text=True)
+    assert 'id="paymentDeadline"' in html
+    assert 'id="btnSavePaymentDeadline"' in html
