@@ -4322,10 +4322,16 @@ def _allocate_product_shipping_fifo(product_id):
             stawka_incl = Decimal(str(stawka_incl))
         slots.extend([(stawka_album, stawka_incl)] * qty)
 
-    # Zamówienia klientów (exclusive) w kolejności daty złożenia (FIFO)
+    # Zamówienia klientów (exclusive) w kolejności daty złożenia (FIFO). Tylko te,
+    # które mają ten produkt — reszta i tak ma 0 sztuk, a przechodzenie po wszystkich
+    # zamówieniach sklepu (z doczytywaniem pozycji każdego) trwało dziesiątki sekund.
+    from modules.orders.models import OrderItem
+    from sqlalchemy.orm import selectinload
     client_orders = (
         Order.query
-        .filter(Order.offer_page_id.isnot(None), Order.status != 'anulowane')
+        .filter(Order.offer_page_id.isnot(None), Order.status != 'anulowane',
+                Order.items.any(OrderItem.product_id == product_id))
+        .options(selectinload(Order.items))
         .order_by(*fifo_order_by())
         .all()
     )

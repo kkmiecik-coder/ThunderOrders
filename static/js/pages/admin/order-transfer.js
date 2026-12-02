@@ -136,7 +136,9 @@
         if (!confirm(pytanie)) return;
 
         const button = $('transferSubmit');
+        const etykieta = button.textContent;
         button.disabled = true;
+        button.textContent = 'Przepisuję…';
         fetch('/admin/orders/' + $('transferOrderModal').dataset.orderId + '/transfer', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
@@ -150,11 +152,15 @@
                 } else {
                     toast(data.message || 'Nie udało się przepisać.', 'error');
                     button.disabled = false;
+                    button.textContent = etykieta;
                 }
             })
             .catch(function () {
-                toast('Błąd połączenia — spróbuj ponownie.', 'error');
-                button.disabled = false;
+                // Brak odpowiedzi nie znaczy, że się nie zapisało — serwer mógł skończyć
+                // po czasie. Ponowne kliknięcie przepisałoby karty drugi raz, więc zamiast
+                // tego odświeżamy stronę i pokazujemy stan z bazy.
+                toast('Nie dostałam odpowiedzi serwera. Odświeżam stronę — sprawdź, czy przepisanie się zapisało, zanim spróbujesz ponownie.', 'warning');
+                setTimeout(function () { window.location.reload(); }, 4000);
             });
     };
 

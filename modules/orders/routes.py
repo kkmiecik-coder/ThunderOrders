@@ -950,7 +950,10 @@ def admin_transfer_order(order_id):
     from utils.email_manager import EmailManager
     from utils.push_manager import PushManager
 
-    order = Order.query.get_or_404(order_id)
+    # Blokada wiersza: drugie kliknięcie (np. po błędzie strony) czeka na pierwsze
+    # i dostaje zamówienie już po zmianie, a nie stary obraz.
+    order = (Order.query.filter(Order.id == order_id)
+             .with_for_update().populate_existing().first_or_404())
     data = request.get_json(silent=True) or {}
 
     def blad(komunikat):

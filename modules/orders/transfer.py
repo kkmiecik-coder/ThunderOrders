@@ -142,9 +142,17 @@ def czy_pozycja_prosta(item):
 
 def _waliduj_wybor(order, wybor):
     """Zwraca [(item, ilosc)] albo rzuca TransferError."""
+    from modules.orders.models import OrderItem
+
     if not wybor:
         raise TransferError('Zaznacz przynajmniej jedną pozycję do przepisania.')
-    pozycje = {i.id: i for i in order.items}
+    # Pozycje prosto z bazy, z blokadą wierszy — NIE z `order.items`. Drugie,
+    # równoległe żądanie (ponowne kliknięcie po błędzie strony) czeka tu, aż pierwsze
+    # się zapisze, i widzi karty już przeniesione, zamiast przepisać je drugi raz
+    # (02.12.2026: EX/4014 → puste EX/4313 i EX/4314).
+    aktualne = (OrderItem.query.filter(OrderItem.order_id == order.id)
+                .with_for_update().populate_existing().all())
+    pozycje = {i.id: i for i in aktualne}
     wynik, widziane = [], set()
     for item_id, ilosc in wybor:
         item = pozycje.get(item_id)
