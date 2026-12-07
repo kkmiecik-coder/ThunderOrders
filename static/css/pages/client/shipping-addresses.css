@@ -172,6 +172,34 @@
     color: rgba(255, 255, 255, 0.6);
 }
 
+/* Wyłączony sposób dostawy (kurier, Orlen) — od 07.12.2026 tylko Paczkomat InPost */
+.address-card--disabled .address-card__icon,
+.address-card--disabled .address-card__name,
+.address-card--disabled .address-card__details {
+    opacity: 0.55;
+}
+
+.address-card__disabled-note {
+    margin: var(--space-2) 0 0;
+    font-size: var(--text-xs);
+    line-height: 1.4;
+    color: #92400E;
+    background: #FEF3C7;
+    border: 1px solid #FCD34D;
+    padding: var(--space-2);
+    border-radius: 6px;
+}
+
+[data-theme="dark"] .address-card__disabled-note {
+    color: #FCD34D;
+    background: rgba(245, 158, 11, 0.12);
+    border-color: rgba(245, 158, 11, 0.35);
+}
+
+.delivery-only-inpost {
+    font-weight: 600;
+}
+
 /* Address Actions */
 .address-card__actions {
     display: flex;

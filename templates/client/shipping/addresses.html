@@ -14,6 +14,9 @@
         <p class="page-description">
             Zarządzaj swoimi zapisanymi adresami dostawy
         </p>
+        <p class="page-description delivery-only-inpost">
+            Wysyłamy tylko do Paczkomatów® InPost.
+        </p>
     </div>
 
     <!-- Actions -->
@@ -31,7 +34,7 @@
         {% if addresses %}
             <div class="addresses-grid">
                 {% for address in addresses %}
-                <div class="address-card {% if address.is_default %}address-card--default{% endif %}" data-address-id="{{ address.id }}">
+                <div class="address-card {% if address.is_default %}address-card--default{% endif %} {% if not address.is_delivery_enabled %}address-card--disabled{% endif %}" data-address-id="{{ address.id }}">
                     {% if address.is_default %}
                     <div class="address-badge">Domyślny</div>
                     {% endif %}
@@ -71,10 +74,15 @@
                             Adres domowy
                         </span>
                         {% endif %}
+                        {% if not address.is_delivery_enabled %}
+                        <p class="address-card__disabled-note">
+                            Ten sposób dostawy jest wyłączony — na ten adres nie zlecisz już wysyłki. Dodaj Paczkomat® InPost.
+                        </p>
+                        {% endif %}
                     </div>
 
                     <div class="address-card__actions">
-                        {% if not address.is_default %}
+                        {% if not address.is_default and address.is_delivery_enabled %}
                         <button class="btn btn-secondary btn-sm" onclick="setDefaultAddress({{ address.id }})">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"></path>
@@ -152,7 +160,7 @@
                             </div>
                             <div class="delivery-type-card__content">
                                 <span class="delivery-type-card__name">Automat paczkowy</span>
-                                <span class="delivery-type-card__desc">Paczkomat® InPost lub Orlen Paczka</span>
+                                <span class="delivery-type-card__desc">Paczkomat® InPost</span>
                             </div>
                             <div class="delivery-type-card__check">
                                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
@@ -161,24 +169,7 @@
                             </div>
                         </label>
 
-                        <label class="delivery-type-card" data-type="home">
-                            <input type="radio" name="address_type" value="home">
-                            <div class="delivery-type-card__icon">
-                                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
-                                    <circle cx="12" cy="10" r="3"></circle>
-                                </svg>
-                            </div>
-                            <div class="delivery-type-card__content">
-                                <span class="delivery-type-card__name">Adres domowy</span>
-                                <span class="delivery-type-card__desc">Dostawa kurierem pod drzwi</span>
-                            </div>
-                            <div class="delivery-type-card__check">
-                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
-                                    <polyline points="20 6 9 17 4 12"></polyline>
-                                </svg>
-                            </div>
-                        </label>
+                        {# Adres domowy (kurier) wyłączony 07.12.2026 — wysyłamy tylko do Paczkomatów InPost #}
                     </div>
                 </div>
 
@@ -199,17 +190,7 @@
                             </div>
                         </label>
 
-                        <label class="courier-card" data-courier="Orlen Paczka">
-                            <input type="radio" name="pickup_courier" value="Orlen Paczka">
-                            <div class="courier-card__logo">
-                                <span class="courier-logo-text">Orlen Paczka</span>
-                            </div>
-                            <div class="courier-card__check">
-                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
-                                    <polyline points="20 6 9 17 4 12"></polyline>
-                                </svg>
-                            </div>
-                        </label>
+                        {# Orlen Paczka wyłączona 07.12.2026 #}
                     </div>
 
                     <div class="modal-footer modal-footer--back-only">

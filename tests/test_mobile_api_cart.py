@@ -329,14 +329,13 @@ def test_place_order_with_shipping_request(db, make_user, make_product):
 
     addr = ShippingAddress(
         user_id=user.id,
-        address_type='home',
-        name='Dom',
-        shipping_name='Jan Kowalski',
-        shipping_address='ul. Testowa 1',
-        shipping_postal_code='00-001',
-        shipping_city='Warszawa',
-        shipping_voivodeship='mazowieckie',
-        shipping_country='Polska',
+        address_type='pickup_point',
+        name='Paczkomat',
+        pickup_courier='InPost',
+        pickup_point_id='WAW01M',
+        pickup_address='ul. Testowa 1',
+        pickup_postal_code='00-001',
+        pickup_city='Warszawa',
         is_active=True,
     )
     db.session.add(addr)
@@ -351,7 +350,7 @@ def test_place_order_with_shipping_request(db, make_user, make_product):
         request_number=res.extras['shipping_request_number']).first()
     assert sr is not None
     assert sr.user_id == user.id
-    assert sr.shipping_city == 'Warszawa'
+    assert sr.pickup_city == 'Warszawa'
 
     sro = ShippingRequestOrder.query.filter_by(
         shipping_request_id=sr.id, order_id=res.order.id).first()
@@ -555,7 +554,7 @@ def test_checkout_summary_with_cart_and_addresses(client, db, make_user, make_pr
     # dodaj do koszyka
     client.post('/api/mobile/v1/shop/cart/items', headers=h,
                 json={'product_id': p.id, 'quantity': 2})
-    # utwórz adres usera
+    # utwórz adres usera (stary adres domowy — nadal widoczny, ale wysyłka wyłączona)
     addr = ShippingAddress(
         user_id=user.id,
         address_type='home',
@@ -588,6 +587,7 @@ def test_checkout_summary_with_cart_and_addresses(client, db, make_user, make_pr
     # pola pickup obecne (None gdy home)
     assert 'pickup_courier' in a
     assert 'pickup_point_id' in a
+    assert a['delivery_enabled'] is False  # od 07.12.2026 tylko Paczkomat InPost
 
 
 def test_checkout_summary_other_user_address_not_visible(client, db, make_user):
@@ -684,14 +684,13 @@ def test_checkout_happy_path_with_shipping(client, db, make_user, make_product):
                 json={'product_id': p.id, 'quantity': 1})
     addr = ShippingAddress(
         user_id=user.id,
-        address_type='home',
-        name='Dom',
-        shipping_name='Jan Kowalski',
-        shipping_address='ul. Testowa 1',
-        shipping_postal_code='00-001',
-        shipping_city='Warszawa',
-        shipping_voivodeship='mazowieckie',
-        shipping_country='Polska',
+        address_type='pickup_point',
+        name='Paczkomat',
+        pickup_courier='InPost',
+        pickup_point_id='WAW01M',
+        pickup_address='ul. Testowa 1',
+        pickup_postal_code='00-001',
+        pickup_city='Warszawa',
         is_active=True,
     )
     db.session.add(addr)

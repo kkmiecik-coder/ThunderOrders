@@ -290,6 +290,10 @@ def place_order_on_hand(user_id, create_shipping=False, address_id=None):
         if not address:
             return CheckoutResult(False, 'address_not_found',
                                   'Wybrany adres nie istnieje.', 400, None, None, None)
+        if not address.is_delivery_enabled:
+            from modules.client.shipping_service import DELIVERY_DISABLED_MESSAGE
+            return CheckoutResult(False, 'delivery_disabled',
+                                  DELIVERY_DISABLED_MESSAGE, 400, None, None, None)
 
     # 4. Create order
     try:

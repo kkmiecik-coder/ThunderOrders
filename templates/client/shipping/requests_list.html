@@ -275,11 +275,12 @@
                                     data-shipping-postal="{{ address.shipping_postal_code or '' }}"
                                     data-shipping-city="{{ address.shipping_city or '' }}"
                                     data-shipping-voivodeship="{{ address.shipping_voivodeship or '' }}"
-                                    {% if address.is_default %}selected{% endif %}>
-                                {{ address.display_name }}
+                                    {% if not address.is_delivery_enabled %}disabled{% elif address.is_default %}selected{% endif %}>
+                                {{ address.display_name }}{% if not address.is_delivery_enabled %} (wyłączony — tylko Paczkomat InPost){% endif %}
                             </option>
                             {% endfor %}
                         </select>
+                        <small class="form-hint">Wysyłamy tylko do Paczkomatów® InPost. <a href="{{ url_for('client.shipping_addresses') }}">Dodaj Paczkomat</a></small>
                     </div>
 
                     <div class="address-preview" id="address-preview">

@@ -128,6 +128,7 @@ def checkout_summary():
             'pickup_address': a.pickup_address,
             'pickup_postal_code': a.pickup_postal_code,
             'pickup_city': a.pickup_city,
+            'delivery_enabled': a.is_delivery_enabled,
         }
 
     return json_ok({

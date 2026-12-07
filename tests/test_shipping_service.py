@@ -18,9 +18,10 @@ def _pickup(**over):
     return d
 
 
-def test_validate_ok_home_and_pickup(db):
+def test_validate_ok_pickup_home_disabled(db):
+    # Od 07.12.2026 tylko Paczkomat InPost (szczegóły: test_tylko_paczkomat.py).
     from modules.client.shipping_service import validate_address_payload
-    assert validate_address_payload(_home()) == (True, None)
+    assert validate_address_payload(_home()) == (False, {'code': 'delivery_disabled'})
     assert validate_address_payload(_pickup()) == (True, None)
 
 
@@ -30,10 +31,10 @@ def test_validate_bad_type(db):
     assert not ok and err['code'] == 'invalid_address_type'
 
 
-def test_validate_missing_home_field(db):
+def test_validate_missing_pickup_city(db):
     from modules.client.shipping_service import validate_address_payload
-    ok, err = validate_address_payload(_home(shipping_city=''))
-    assert not ok and err['code'] == 'missing_field' and err['field'] == 'shipping_city'
+    ok, err = validate_address_payload(_pickup(pickup_city=''))
+    assert not ok and err['code'] == 'missing_field' and err['field'] == 'pickup_city'
 
 
 def test_validate_missing_pickup_field(db):
@@ -93,7 +94,7 @@ def test_list_active_sorted_default_first(db, make_user):
 
 def test_web_address_add_route_parity_smoke(client, db, make_user, login):
     u = make_user(profile_completed=True); login(u)
-    r = client.post('/client/shipping/addresses/add', json=_home(),
+    r = client.post('/client/shipping/addresses/add', json=_pickup(),
                     headers={'X-Requested-With': 'XMLHttpRequest'})
     assert r.status_code == 200 and r.get_json()['success'] is True
     assert 'address_id' in r.get_json()
@@ -101,9 +102,9 @@ def test_web_address_add_route_parity_smoke(client, db, make_user, login):
 
 def test_web_address_add_missing_field_parity(client, db, make_user, login):
     u = make_user(profile_completed=True); login(u)
-    r = client.post('/client/shipping/addresses/add', json=_home(shipping_city=''),
+    r = client.post('/client/shipping/addresses/add', json=_pickup(pickup_city=''),
                     headers={'X-Requested-With': 'XMLHttpRequest'})
-    assert r.status_code == 400 and 'shipping_city' in r.get_json()['message']  # web message BEZ zmian
+    assert r.status_code == 400 and 'pickup_city' in r.get_json()['message']  # web message BEZ zmian
 
 
 def test_web_address_set_default_and_delete_parity(client, db, make_user, login):
@@ -155,9 +156,9 @@ def test_get_available_orders_filters(db, make_user, make_order):
 
 def _addr(db, user):
     from modules.client.shipping_service import create_address
-    return create_address(user, {'address_type': 'home', 'shipping_name': 'J',
-                                  'shipping_address': 'A 1', 'shipping_postal_code': '00-001',
-                                  'shipping_city': 'W'})[2]
+    return create_address(user, {'address_type': 'pickup_point', 'pickup_courier': 'InPost',
+                                  'pickup_point_id': 'WAW01M', 'pickup_address': 'A 1',
+                                  'pickup_postal_code': '00-001', 'pickup_city': 'W'})[2]
 
 
 def test_create_request_snapshots_and_delivery_method(db, make_user, make_order):
@@ -168,9 +169,9 @@ def test_create_request_snapshots_and_delivery_method(db, make_user, make_order)
     a = _addr(db, u)
     ok, err, req = validate_and_create_request(u, [o.id], a.id)
     assert ok and req.request_number.startswith('WYS/')
-    assert req.shipping_city == 'W' and req.address_type == 'home'   # snapshot
+    assert req.pickup_city == 'W' and req.address_type == 'pickup_point'   # snapshot
     db.session.refresh(o)
-    assert o.delivery_method == 'kurier'                              # home → kurier
+    assert o.delivery_method == 'paczkomat'                                # InPost → paczkomat
 
 
 def test_create_request_foreign_order_404(db, make_user, make_order):
@@ -245,8 +246,9 @@ def test_web_request_create_and_cancel_parity(client, db, make_user, make_order,
     _seed_status(db); _allow(db)
     u = make_user(profile_completed=True); login(u)
     o = make_order(u, status='dostarczone_gom')
-    a = create_address(u, {'address_type': 'home', 'shipping_name': 'J', 'shipping_address': 'A 1',
-                           'shipping_postal_code': '00-001', 'shipping_city': 'W'})[2]
+    a = create_address(u, {'address_type': 'pickup_point', 'pickup_courier': 'InPost',
+                           'pickup_point_id': 'WAW01M', 'pickup_address': 'A 1',
+                           'pickup_postal_code': '00-001', 'pickup_city': 'W'})[2]
     r = client.post('/client/shipping/requests/create',
                     json={'order_ids': [o.id], 'address_id': a.id},
                     headers={'X-Requested-With': 'XMLHttpRequest'})
@@ -338,8 +340,9 @@ def test_web_request_create_foreign_rejected_parity(client, db, make_user, make_
     u, other = make_user(profile_completed=True), make_user()
     login(u)
     foreign = make_order(other, status='dostarczone_gom')
-    a = create_address(u, {'address_type': 'home', 'shipping_name': 'J', 'shipping_address': 'A 1',
-                           'shipping_postal_code': '00-001', 'shipping_city': 'W'})[2]
+    a = create_address(u, {'address_type': 'pickup_point', 'pickup_courier': 'InPost',
+                           'pickup_point_id': 'WAW01M', 'pickup_address': 'A 1',
+                           'pickup_postal_code': '00-001', 'pickup_city': 'W'})[2]
     r = client.post('/client/shipping/requests/create',
                     json={'order_ids': [foreign.id], 'address_id': a.id},
                     headers={'X-Requested-With': 'XMLHttpRequest'})

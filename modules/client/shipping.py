@@ -12,7 +12,7 @@ from modules.client.shipping_service import (
     validate_address_payload, create_address,
     set_default_address, soft_delete_address, list_active_addresses,
     get_available_orders, validate_and_create_request, cancel_request,
-    get_shipping_pricing, list_client_requests,
+    get_shipping_pricing, list_client_requests, DELIVERY_DISABLED_MESSAGE,
 )
 from utils.timeutil import to_pl
 
@@ -50,6 +50,8 @@ def shipping_address_add():
         if not ok:
             if err['code'] == 'invalid_address_type':
                 return jsonify({'success': False, 'message': 'Nieprawidłowy typ adresu'}), 400
+            if err['code'] == 'delivery_disabled':
+                return jsonify({'success': False, 'message': DELIVERY_DISABLED_MESSAGE}), 400
             return jsonify({'success': False, 'message': f"Pole {err['field']} jest wymagane"}), 400
 
         # Tworzenie adresu (clearing is_default, defaulty kraju, achievement hook w serwisie)
@@ -248,6 +250,8 @@ def shipping_requests_create():
                 return jsonify({'success': False, 'error': 'Wybierz adres dostawy'}), 400
             if code == 'address_not_found':
                 return jsonify({'success': False, 'error': 'Nieprawidłowy adres dostawy'}), 400
+            if code == 'delivery_disabled':
+                return jsonify({'success': False, 'error': DELIVERY_DISABLED_MESSAGE}), 400
             if code == 'customs_vat_not_set':
                 return jsonify({
                     'success': False,

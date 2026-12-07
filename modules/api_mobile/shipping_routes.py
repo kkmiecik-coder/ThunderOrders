@@ -22,6 +22,7 @@ def _serialize_address(a):
         'shipping_postal_code': a.shipping_postal_code, 'shipping_city': a.shipping_city,
         'shipping_voivodeship': a.shipping_voivodeship, 'shipping_country': a.shipping_country,
         'pickup_courier': a.pickup_courier, 'pickup_point_id': a.pickup_point_id,
+        'delivery_enabled': a.is_delivery_enabled,
         'pickup_address': a.pickup_address, 'pickup_postal_code': a.pickup_postal_code,
         'pickup_city': a.pickup_city,
         'created_at': iso_utc(a.created_at),
@@ -46,6 +47,8 @@ def shipping_address_create():
         if err['code'] == 'invalid_address_type':
             return json_err('invalid_input', 'Nieprawidłowy typ adresu.', 400,
                             details={'allowed': ['home', 'pickup_point']})
+        if err['code'] == 'delivery_disabled':
+            return json_err('delivery_disabled', svc.DELIVERY_DISABLED_MESSAGE, 400)
         return json_err('invalid_input', f"Pole {err['field']} jest wymagane.", 400,
                         details={'field': err['field']})
     user = db.session.get(User, int(get_jwt_identity()))
@@ -182,6 +185,7 @@ _CREATE_REQUEST_ERR_STATUS = {
     'orders_not_found': 404, 'orders_not_available': 409, 'address_not_found': 404,
     'customs_vat_unpaid': 409,
     'customs_vat_not_set': 409,
+    'delivery_disabled': 400,
 }
 _CREATE_REQUEST_ERR_MSG = {
     'no_orders': 'Wybierz przynajmniej jedno zamówienie.',
@@ -191,6 +195,7 @@ _CREATE_REQUEST_ERR_MSG = {
     'address_not_found': 'Adres dostawy nie istnieje.',
     'customs_vat_unpaid': 'Najpierw opłać Cło/VAT dla wybranych zamówień.',
     'customs_vat_not_set': 'Trwa ustalanie Cła/VAT — wysyłkę zlecisz, gdy będzie gotowe.',
+    'delivery_disabled': svc.DELIVERY_DISABLED_MESSAGE,
 }
 _CREATE_REQUEST_ERR_DETAILS = {
     'orders_not_found': 'missing_order_ids', 'orders_not_available': 'unavailable_order_ids',

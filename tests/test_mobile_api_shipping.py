@@ -11,9 +11,9 @@ def _auth(client, db, make_user):
     return {'Authorization': f'Bearer {r.get_json()["data"]["access_token"]}'}, u
 
 
-def _home(**over):
-    d = {'address_type': 'home', 'shipping_name': 'Jan', 'shipping_address': 'Główna 1',
-         'shipping_postal_code': '00-001', 'shipping_city': 'Warszawa'}
+def _paczkomat(**over):
+    d = {'address_type': 'pickup_point', 'pickup_courier': 'InPost', 'pickup_point_id': 'WAW01M',
+         'pickup_address': 'Główna 1', 'pickup_postal_code': '00-001', 'pickup_city': 'Warszawa'}
     d.update(over); return d
 
 
@@ -23,7 +23,7 @@ def test_addresses_requires_jwt(client, db, make_user):
 
 def test_post_then_get_addresses(client, db, make_user):
     h, _ = _auth(client, db, make_user)
-    r = client.post('/api/mobile/v1/shipping/addresses', json=_home(is_default=True), headers=h)
+    r = client.post('/api/mobile/v1/shipping/addresses', json=_paczkomat(is_default=True), headers=h)
     assert r.status_code == 201
     a = r.get_json()['data']['address']
     assert a['is_default'] is True and a['shipping_country'] == 'Polska'
@@ -41,16 +41,16 @@ def test_post_address_bad_type(client, db, make_user):
 
 def test_post_address_missing_field_details(client, db, make_user):
     h, _ = _auth(client, db, make_user)
-    r = client.post('/api/mobile/v1/shipping/addresses', json=_home(shipping_city=''), headers=h)
+    r = client.post('/api/mobile/v1/shipping/addresses', json=_paczkomat(pickup_city=''), headers=h)
     assert r.status_code == 400
-    assert r.get_json()['error']['details']['field'] == 'shipping_city'
+    assert r.get_json()['error']['details']['field'] == 'pickup_city'
 
 
 def test_patch_default(client, db, make_user):
     h, _ = _auth(client, db, make_user)
-    a1 = client.post('/api/mobile/v1/shipping/addresses', json=_home(is_default=True),
+    a1 = client.post('/api/mobile/v1/shipping/addresses', json=_paczkomat(is_default=True),
                      headers=h).get_json()['data']['address']
-    a2 = client.post('/api/mobile/v1/shipping/addresses', json=_home(shipping_city='Kraków'),
+    a2 = client.post('/api/mobile/v1/shipping/addresses', json=_paczkomat(pickup_city='Kraków'),
                      headers=h).get_json()['data']['address']
     r = client.patch(f'/api/mobile/v1/shipping/addresses/{a2["id"]}/default', headers=h)
     assert r.status_code == 200 and r.get_json()['data']['address']['is_default'] is True
@@ -61,7 +61,7 @@ def test_patch_default(client, db, make_user):
 def test_patch_default_foreign_404(client, db, make_user):
     h, _ = _auth(client, db, make_user)
     h2, _ = _auth(client, db, make_user)
-    a = client.post('/api/mobile/v1/shipping/addresses', json=_home(), headers=h2
+    a = client.post('/api/mobile/v1/shipping/addresses', json=_paczkomat(), headers=h2
                     ).get_json()['data']['address']
     r = client.patch(f'/api/mobile/v1/shipping/addresses/{a["id"]}/default', headers=h)
     assert r.status_code == 404 and r.get_json()['error']['code'] == 'address_not_found'
@@ -69,7 +69,7 @@ def test_patch_default_foreign_404(client, db, make_user):
 
 def test_delete_soft(client, db, make_user):
     h, _ = _auth(client, db, make_user)
-    a = client.post('/api/mobile/v1/shipping/addresses', json=_home(), headers=h
+    a = client.post('/api/mobile/v1/shipping/addresses', json=_paczkomat(), headers=h
                     ).get_json()['data']['address']
     assert client.delete(f'/api/mobile/v1/shipping/addresses/{a["id"]}', headers=h).status_code == 200
     assert client.get('/api/mobile/v1/shipping/addresses', headers=h
@@ -123,7 +123,7 @@ def test_requests_list_shape(client, db, make_user, make_order):
     h, u = _auth(client, db, make_user)
     _seed_status(db); _allow(db)
     o = make_order(u, status='dostarczone_gom')
-    a = create_address(u, _home())[2]
+    a = create_address(u, _paczkomat())[2]
     validate_and_create_request(u, [o.id], a.id)
     r = client.get('/api/mobile/v1/shipping/requests', headers=h)
     assert r.status_code == 200
@@ -142,7 +142,7 @@ def test_requests_only_own(client, db, make_user, make_order):
     h2, u2 = _auth(client, db, make_user)
     _seed_status(db); _allow(db)
     o2 = make_order(u2, status='dostarczone_gom')
-    validate_and_create_request(u2, [o2.id], create_address(u2, _home())[2].id)
+    validate_and_create_request(u2, [o2.id], create_address(u2, _paczkomat())[2].id)
     assert client.get('/api/mobile/v1/shipping/requests', headers=h
                       ).get_json()['data']['requests'] == []
 
@@ -155,7 +155,7 @@ def test_create_request_success(client, db, make_user, make_order):
     h, u = _auth(client, db, make_user)
     _seed_status(db); _allow(db)
     o = make_order(u, status='dostarczone_gom')
-    a = client.post('/api/mobile/v1/shipping/addresses', json=_home(), headers=h
+    a = client.post('/api/mobile/v1/shipping/addresses', json=_paczkomat(), headers=h
                     ).get_json()['data']['address']
     r = client.post('/api/mobile/v1/shipping/requests',
                     json={'order_ids': [o.id], 'address_id': a['id']}, headers=h)
@@ -179,7 +179,7 @@ def test_create_request_foreign_order_404(client, db, make_user, make_order):
     other = make_user()
     _seed_status(db); _allow(db)
     foreign = make_order(other, status='dostarczone_gom')
-    a = client.post('/api/mobile/v1/shipping/addresses', json=_home(), headers=h
+    a = client.post('/api/mobile/v1/shipping/addresses', json=_paczkomat(), headers=h
                     ).get_json()['data']['address']
     r = client.post('/api/mobile/v1/shipping/requests',
                     json={'order_ids': [foreign.id], 'address_id': a['id']}, headers=h)
@@ -191,7 +191,7 @@ def test_create_request_wrong_status_409(client, db, make_user, make_order):
     h, u = _auth(client, db, make_user)
     _seed_status(db); _allow(db)
     o = make_order(u, status='nowe')
-    a = client.post('/api/mobile/v1/shipping/addresses', json=_home(), headers=h
+    a = client.post('/api/mobile/v1/shipping/addresses', json=_paczkomat(), headers=h
                     ).get_json()['data']['address']
     r = client.post('/api/mobile/v1/shipping/requests',
                     json={'order_ids': [o.id], 'address_id': a['id']}, headers=h)
@@ -212,7 +212,7 @@ def test_create_request_customs_vat_unpaid_409(client, db, make_user, make_order
     h, u = _auth(client, db, make_user)
     _seed_status(db); _allow(db)
     o = make_order(u, status='dostarczone_gom', order_type='exclusive', customs_vat_sale_cost=50)
-    a = client.post('/api/mobile/v1/shipping/addresses', json=_home(), headers=h
+    a = client.post('/api/mobile/v1/shipping/addresses', json=_paczkomat(), headers=h
                     ).get_json()['data']['address']
     r = client.post('/api/mobile/v1/shipping/requests',
                     json={'order_ids': [o.id], 'address_id': a['id']}, headers=h)
@@ -236,7 +236,7 @@ def test_create_request_idempotency_key_replays(client, db, make_user, make_orde
     h, u = _auth(client, db, make_user)
     _seed_status(db); _allow(db)
     o = make_order(u, status='dostarczone_gom')
-    a = client.post('/api/mobile/v1/shipping/addresses', json=_home(), headers=h
+    a = client.post('/api/mobile/v1/shipping/addresses', json=_paczkomat(), headers=h
                     ).get_json()['data']['address']
     hk = dict(h); hk['Idempotency-Key'] = 'e7-key-1'
     body = {'order_ids': [o.id], 'address_id': a['id']}
@@ -252,7 +252,7 @@ def test_cancel_request(client, db, make_user, make_order):
     h, u = _auth(client, db, make_user)
     _seed_status(db); _allow(db)
     o = make_order(u, status='dostarczone_gom')
-    a = client.post('/api/mobile/v1/shipping/addresses', json=_home(), headers=h
+    a = client.post('/api/mobile/v1/shipping/addresses', json=_paczkomat(), headers=h
                     ).get_json()['data']['address']
     rid = client.post('/api/mobile/v1/shipping/requests',
                       json={'order_ids': [o.id], 'address_id': a['id']}, headers=h
@@ -272,7 +272,7 @@ def test_cancel_request_foreign_404(client, db, make_user, make_order):
     _seed_status(db); _allow(db)
     o2 = make_order(u2, status='dostarczone_gom')
     from modules.client.shipping_service import validate_and_create_request, create_address
-    _, _, req = validate_and_create_request(u2, [o2.id], create_address(u2, _home())[2].id)
+    _, _, req = validate_and_create_request(u2, [o2.id], create_address(u2, _paczkomat())[2].id)
     r = client.post(f'/api/mobile/v1/shipping/requests/{req.id}/cancel', headers=h)
     assert r.status_code == 404 and r.get_json()['error']['code'] == 'request_not_found'
 
@@ -282,7 +282,7 @@ def test_cancel_blocked_after_quote_409(client, db, make_user, make_order):
     _seed_status(db); _allow(db)
     o = make_order(u, status='dostarczone_gom')
     from modules.client.shipping_service import validate_and_create_request, create_address
-    _, _, req = validate_and_create_request(u, [o.id], create_address(u, _home())[2].id)
+    _, _, req = validate_and_create_request(u, [o.id], create_address(u, _paczkomat())[2].id)
     req.total_shipping_cost = Decimal('25.00'); db.session.commit()
     r = client.post(f'/api/mobile/v1/shipping/requests/{req.id}/cancel', headers=h)
     assert r.status_code == 409 and r.get_json()['error']['code'] == 'cannot_cancel'

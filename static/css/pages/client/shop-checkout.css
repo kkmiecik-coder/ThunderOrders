@@ -336,6 +336,17 @@
     color: #6d28d9;
 }
 
+/* Od 07.12.2026 wysyłka tylko do Paczkomatów InPost */
+.checkout-address-only-inpost {
+    margin: 0.5rem 0 0;
+    font-size: 0.82rem;
+    color: #555;
+}
+
+[data-theme="dark"] .checkout-address-only-inpost {
+    color: rgba(255, 255, 255, 0.65);
+}
+
 /* --- Place order button --- */
 .checkout-place-btn {
     width: 100%;

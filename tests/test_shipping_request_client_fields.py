@@ -3,9 +3,9 @@
 
 def _addr(user, db):
     from modules.auth.models import ShippingAddress
-    a = ShippingAddress(user_id=user.id, address_type='home', shipping_name='Jan',
-                        shipping_address='Główna 1', shipping_postal_code='00-001',
-                        shipping_city='Warszawa', is_active=True)
+    a = ShippingAddress(user_id=user.id, address_type='pickup_point', pickup_courier='InPost',
+                        pickup_point_id='WAW01M', pickup_address='Główna 1',
+                        pickup_postal_code='00-001', pickup_city='Warszawa', is_active=True)
     db.session.add(a); db.session.commit()
     return a
 

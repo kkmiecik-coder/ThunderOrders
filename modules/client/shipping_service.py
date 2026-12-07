@@ -21,11 +21,18 @@ _SNAPSHOT_FIELDS = ('shipping_name', 'shipping_address', 'shipping_postal_code',
                     'pickup_address', 'pickup_postal_code', 'pickup_city')
 
 
+# Od 07.12.2026 wysyłamy tylko do Paczkomatów InPost (patrz ShippingAddress.is_delivery_enabled).
+DELIVERY_DISABLED_MESSAGE = ('Wysyłamy tylko do Paczkomatów InPost. '
+                             'Dodaj adres Paczkomatu i wybierz go do wysyłki.')
+
+
 def validate_address_payload(data):
     """(True, None) lub (False, {'code': ...}). Parytet web l. 52-101."""
     atype = (data or {}).get('address_type')
     if atype not in ('home', 'pickup_point'):
         return False, {'code': 'invalid_address_type'}
+    if not ShippingAddress.delivery_enabled_for(atype, data.get('pickup_courier')):
+        return False, {'code': 'delivery_disabled'}
     required = _HOME_REQUIRED if atype == 'home' else _PICKUP_REQUIRED
     for field in required:
         if not data.get(field):
@@ -183,6 +190,8 @@ def validate_and_create_request(user, order_ids, address_id,
         id=address_id, user_id=user.id, is_active=True).first()
     if not address:
         return False, {'code': 'address_not_found'}, None
+    if not address.is_delivery_enabled:
+        return False, {'code': 'delivery_disabled'}, None
 
     req = ShippingRequest(request_number=ShippingRequest.generate_request_number(),
                           user_id=user.id, status=get_initial_shipping_status(),

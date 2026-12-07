@@ -952,6 +952,24 @@ class ShippingAddress(db.Model):
             return f'<ShippingAddress {self.shipping_name} - {self.shipping_city}>'
 
     @property
+    def is_delivery_enabled(self):
+        """Czy na ten adres można dziś zlecić wysyłkę.
+
+        Od 07.12.2026 wysyłamy tylko do Paczkomatów InPost — kurier na adres domowy
+        i Orlen Paczka są wyłączone. Stare adresy tego typu zostają na koncie klientki,
+        ale nie da się na nie wysłać.
+        """
+        return self.delivery_enabled_for(self.address_type, self.pickup_courier)
+
+    @staticmethod
+    def delivery_enabled_for(address_type, pickup_courier):
+        """Ta sama reguła dla danych z formularza (adres jeszcze niezapisany)."""
+        if address_type != 'pickup_point':
+            return False
+        courier = (pickup_courier or '').lower()
+        return 'inpost' in courier or 'paczkomat' in courier
+
+    @property
     def display_name(self):
         """Human-readable nazwa adresu do wyświetlenia"""
         # Jeśli jest nazwa własna, użyj jej
