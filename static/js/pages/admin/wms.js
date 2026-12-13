@@ -574,6 +574,9 @@
                     itemEl.textContent += ' (' + (item.gift_cards_label === 'przydział w toku'
                         ? item.gift_cards_label : 'Karty: ' + item.gift_cards_label) + ')';
                 }
+                // Plakietki w osobnej linii — nazwa jest ucinana (nowrap), plakietka nie może.
+                var badges = albumInclBadges(item);
+                if (badges) itemEl.appendChild(badges);
                 itemsList.appendChild(itemEl);
             });
         }
@@ -585,6 +588,23 @@
         });
 
         return card;
+    }
+
+    // Plakietki „CAŁY ALBUM ×N” / „SAMO INCL ×N” dla pozycji exclusive.
+    // Liczby liczy serwer (OrderItem.album_incl_split); null = nie dotyczy pozycji.
+    function albumInclBadges(item) {
+        if (item.album_quantity == null && item.incl_quantity == null) return null;
+        var wrap = document.createElement('div');
+        wrap.className = 'wms-ai-badges';
+        [['album', 'CAŁY ALBUM', item.album_quantity], ['incl', 'SAMO INCL', item.incl_quantity]]
+            .forEach(function (b) {
+                if (!b[2]) return;
+                var span = document.createElement('span');
+                span.className = 'wms-ai-badge wms-ai-badge--' + b[0];
+                span.textContent = b[1] + ' ×' + b[2];
+                wrap.appendChild(span);
+            });
+        return wrap.childNodes.length ? wrap : null;
     }
 
     // Linia z przydziałem gratisowych kart tuż pod nazwą pozycji (tekst przez textContent)
@@ -716,8 +736,11 @@
         // Info
         var displayName = item.product_name || '-';
         if (item.selected_size) displayName += ' [' + item.selected_size + ']';
-        card.querySelector('.wms-item-name').textContent = displayName;
-        appendGiftCardsLine(card.querySelector('.wms-item-name'), item.gift_cards_label);
+        var nameEl = card.querySelector('.wms-item-name');
+        nameEl.textContent = displayName;
+        appendGiftCardsLine(nameEl, item.gift_cards_label);
+        var aiBadges = albumInclBadges(item);
+        if (aiBadges) nameEl.parentNode.insertBefore(aiBadges, nameEl.nextSibling);
         card.querySelector('.wms-item-sku').textContent = item.product_sku || '';
 
         // Status badge

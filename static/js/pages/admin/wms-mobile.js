@@ -381,6 +381,8 @@
         sku.className = 'wms-m-item-sku';
         sku.textContent = item.product_sku || '';
         info.appendChild(name);
+        var aiBadges = albumInclBadges(item);
+        if (aiBadges) info.appendChild(aiBadges);
         if (item.gift_cards_label) {
             var pending = item.gift_cards_label === 'przydział w toku';
             var gift = document.createElement('div');
@@ -451,6 +453,23 @@
         card.appendChild(top);
         card.appendChild(counter);
         return card;
+    }
+
+    // Plakietki „CAŁY ALBUM ×N” / „SAMO INCL ×N” dla pozycji exclusive.
+    // Liczby liczy serwer (OrderItem.album_incl_split); null = nie dotyczy pozycji.
+    function albumInclBadges(item) {
+        if (item.album_quantity == null && item.incl_quantity == null) return null;
+        var wrap = document.createElement('div');
+        wrap.className = 'wms-ai-badges';
+        [['album', 'CAŁY ALBUM', item.album_quantity], ['incl', 'SAMO INCL', item.incl_quantity]]
+            .forEach(function (b) {
+                if (!b[2]) return;
+                var span = document.createElement('span');
+                span.className = 'wms-ai-badge wms-ai-badge--' + b[0];
+                span.textContent = b[1] + ' ×' + b[2];
+                wrap.appendChild(span);
+            });
+        return wrap.childNodes.length ? wrap : null;
     }
 
     function createCounterButton(action, svgHTML) {
