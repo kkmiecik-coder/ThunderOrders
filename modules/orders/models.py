@@ -1349,6 +1349,27 @@ class OrderItem(db.Model):
         return f'<OrderItem {self.id} - Order {self.order_id}>'
 
     @property
+    def album_incl_split(self):
+        """(całe albumy, samo incl) dla pozycji exclusive — do plakietek w WMS.
+
+        `None`, gdy podział nie dotyczy pozycji: zamówienie nie-exclusive,
+        pozycja custom (np. ręcznie dodany pełny set) albo gratis — dla nich
+        okno „Zamówienie do Polski” nie pozwala oznaczyć samego incl, więc
+        „cały album” byłby zgadywaniem.
+
+        `incl_only_quantity` dotyczy całego zamówienia klienta dla produktu
+        i może przekraczać ilość tej pozycji — przycinamy do `quantity`.
+        """
+        if (not self.order or self.order.order_type != 'exclusive'
+                or not self.product_id or self.is_custom or self.is_bonus):
+            return None
+        ilosc = self.quantity or 0
+        if ilosc <= 0:
+            return None
+        incl = min(max(self.incl_only_quantity or 0, 0), ilosc)
+        return (ilosc - incl, incl)
+
+    @property
     def product_name(self):
         """Returns product name (or custom_name for custom products)"""
         if self.custom_name:

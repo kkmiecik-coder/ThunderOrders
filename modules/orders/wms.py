@@ -137,7 +137,11 @@ def _build_session_data(session):
         # oferty) nie mają czego zdjąć z półki, a wchodząc do sesji od razu
         # liczyły się jako zebrane — patrz Order.shippable_items.
         for item in order.shippable_items:
+            # Plakietki „CAŁY ALBUM / SAMO INCL” — None, gdy nie dotyczy pozycji.
+            podzial = item.album_incl_split
             items_data.append({
+                'album_quantity': podzial[0] if podzial else None,
+                'incl_quantity': podzial[1] if podzial else None,
                 'id': item.id,
                 'product_name': item.product_name,
                 'gift_cards_label': item.gift_cards_label,

@@ -1170,3 +1170,43 @@ body {
 [data-theme="light"] .gift-cards-pending {
     color: #1a1a2e;
 }
+
+/* Plakietki „CAŁY ALBUM ×N” / „SAMO INCL ×N” przy pozycjach exclusive.
+   Domyślnie ciemny motyw (jak reszta pliku), jasny przez [data-theme="light"]. */
+.wms-ai-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 4px;
+}
+
+.wms-ai-badge {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.5;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+}
+
+.wms-ai-badge--album {
+    background: #1e3a5f;
+    color: #bfdbfe;
+}
+
+.wms-ai-badge--incl {
+    background: #3c2a63;
+    color: #ddd6fe;
+}
+
+[data-theme="light"] .wms-ai-badge--album {
+    background: #dbeafe;
+    color: #1e40af;
+}
+
+[data-theme="light"] .wms-ai-badge--incl {
+    background: #ede9fe;
+    color: #5b21b6;
+}

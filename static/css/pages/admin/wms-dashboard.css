@@ -1860,3 +1860,37 @@
     }
 }
 
+
+/* Plakietki „CAŁY ALBUM ×N” / „SAMO INCL ×N” w liście produktów zlecenia (rozwijane „Pokaż”). */
+.ai-badge {
+    display: inline-block;
+    margin-left: 4px;
+    padding: 0 7px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.6;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+.ai-badge--album {
+    background: #dbeafe;
+    color: #1e40af;
+}
+
+.ai-badge--incl {
+    background: #ede9fe;
+    color: #5b21b6;
+}
+
+[data-theme="dark"] .ai-badge--album {
+    background: #1e3a5f;
+    color: #bfdbfe;
+}
+
+[data-theme="dark"] .ai-badge--incl {
+    background: #3c2a63;
+    color: #ddd6fe;
+}
