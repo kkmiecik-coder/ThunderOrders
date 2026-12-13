@@ -1,4 +1,5 @@
 {% extends "admin/base_admin.html" %}
+{% from "admin/orders/_album_incl_badges.html" import album_incl_badges %}
 
 {% block title %}WMS / Wysyłka - ThunderOrders{% endblock %}
 
@@ -347,7 +348,7 @@
                                             {% for item in order.shippable_items %}
                                             <div class="order-product-item">
                                                 <span class="product-qty">{{ item.quantity }}x</span>
-                                                <span class="product-name">{{ item.product_name }}{% if item.selected_size %} <span class="size-badge">{{ item.selected_size }}</span>{% endif %}</span>
+                                                <span class="product-name">{{ item.product_name }}{% if item.selected_size %} <span class="size-badge">{{ item.selected_size }}</span>{% endif %}{{ album_incl_badges(item) }}</span>
                                             </div>
                                             {% endfor %}
                                         </div>
@@ -389,7 +390,7 @@
                                         {% for item in order.shippable_items %}
                                         <div class="order-product-item">
                                             <span class="product-qty">{{ item.quantity }}x</span>
-                                            <span class="product-name">{{ item.product_name }}{% if item.selected_size %} <span class="size-badge">{{ item.selected_size }}</span>{% endif %}</span>
+                                            <span class="product-name">{{ item.product_name }}{% if item.selected_size %} <span class="size-badge">{{ item.selected_size }}</span>{% endif %}{{ album_incl_badges(item) }}</span>
                                         </div>
                                         {% endfor %}
                                     </div>

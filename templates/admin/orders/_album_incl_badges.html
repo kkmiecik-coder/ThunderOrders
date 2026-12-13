@@ -1,0 +1,8 @@
+{# Plakietki „CAŁY ALBUM ×N” / „SAMO INCL ×N” dla pozycji exclusive (OrderItem.album_incl_split). #}
+{% macro album_incl_badges(item) -%}
+{%- set podzial = item.album_incl_split -%}
+{%- if podzial -%}
+{%- if podzial[0] %} <span class="ai-badge ai-badge--album">CAŁY ALBUM ×{{ podzial[0] }}</span>{% endif -%}
+{%- if podzial[1] %} <span class="ai-badge ai-badge--incl">SAMO INCL ×{{ podzial[1] }}</span>{% endif -%}
+{%- endif -%}
+{%- endmacro %}
