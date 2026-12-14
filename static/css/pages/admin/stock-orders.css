@@ -2838,3 +2838,121 @@
     border-color: #a78bfa;
     box-shadow: inset 0 0 0 1px rgba(167, 139, 250, 0.35);
 }
+
+/* ==========================================================================
+   Filtr cła (zakładki Polska i Archiwum) — przyciski nad tabelą + plakietki
+   ========================================================================== */
+.customs-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px 24px 0;
+}
+
+.customs-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 16px;
+    border: 1px solid #e5e7eb;
+    border-radius: 999px;
+    background: #ffffff;
+    color: #374151;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.customs-chip:hover {
+    border-color: #c084fc;
+    color: #7c3aed;
+}
+
+.customs-chip.active {
+    background: #7c3aed;
+    border-color: #7c3aed;
+    color: #ffffff;
+}
+
+.customs-chip-count {
+    min-width: 24px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #f3f4f6;
+    color: #374151;
+    font-size: 12px;
+    text-align: center;
+}
+
+.customs-chip.active .customs-chip-count {
+    background: rgba(255, 255, 255, 0.25);
+    color: #ffffff;
+}
+
+/* „Bez cła" wyróżniony, bo to lista rzeczy do zrobienia */
+.customs-chip-brak .customs-chip-count {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.customs-badge {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+.customs-badge-none {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.customs-badge-partial {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+[data-theme="dark"] .customs-chip {
+    background: rgba(255, 255, 255, 0.04);
+    border-color: rgba(240, 147, 251, 0.2);
+    color: rgba(255, 255, 255, 0.85);
+}
+
+[data-theme="dark"] .customs-chip:hover {
+    border-color: rgba(240, 147, 251, 0.5);
+    color: #f093fb;
+}
+
+[data-theme="dark"] .customs-chip.active {
+    background: rgba(240, 147, 251, 0.25);
+    border-color: rgba(240, 147, 251, 0.6);
+    color: #ffffff;
+}
+
+[data-theme="dark"] .customs-chip-count {
+    background: rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.85);
+}
+
+[data-theme="dark"] .customs-chip-brak .customs-chip-count,
+[data-theme="dark"] .customs-badge-none {
+    background: rgba(239, 68, 68, 0.2);
+    color: #fca5a5;
+}
+
+[data-theme="dark"] .customs-badge-partial {
+    background: rgba(245, 158, 11, 0.2);
+    color: #fcd34d;
+}
+
+[data-theme="dark"] .customs-chip.active .customs-chip-count {
+    background: rgba(255, 255, 255, 0.2);
+    color: #ffffff;
+}

@@ -35,6 +35,10 @@
     <input type="hidden" name="sort" value="{{ filters.sort }}">
     <input type="hidden" name="dir" value="{{ filters.dir }}">
     {% endif %}
+    {# Wybrany przycisk filtra cła (customs_chips) zostaje przy wpisywaniu w pola. #}
+    {% if filters.customs %}
+    <input type="hidden" name="customs" value="{{ filters.customs }}">
+    {% endif %}
 
     <div class="filter-group">
         <label for="filterOrderNumber-{{ tab }}">Nr zamówienia</label>
@@ -104,6 +108,42 @@
 #}
 {# Wszystkie makra korzystają z `active_tab` — zakładki są serwerowe, więc
    w danym renderze aktywna jest dokładnie jedna. #}
+{#
+  Przyciski filtra cła nad tabelą (zakładki Polska i Archiwum). Liczby
+  uwzględniają pozostałe filtry; kliknięcie wraca na stronę 1.
+  „Bez cła" = choć jeden produkt partii bez wpisanego cła (też częściowo).
+#}
+{% macro customs_chips() %}
+{% set opcje = [('', 'Wszystkie'), ('brak', 'Bez cła'), ('zero', 'Bez podatku 0%'), ('naliczone', 'Z cłem')] %}
+<nav class="customs-chips" aria-label="Filtr cła">
+    {% for value, label in opcje %}
+    {% set aktywny = filters.customs == value %}
+    <a class="customs-chip customs-chip-{{ value or 'all' }} {% if aktywny %}active{% endif %}"
+       data-customs-chip="{{ value }}"
+       {% if aktywny %}aria-current="true"{% endif %}
+       href="{{ url_for('products.stock_orders', tab=active_tab, customs=(value or None),
+           **(request.args|reject_key('customs')|reject_key('page')|reject_key('tab'))) }}">
+        <span class="customs-chip-label">{{ label }}</span>
+        <span class="customs-chip-count">{{ customs_counts.get(value, 0) }}</span>
+    </a>
+    {% endfor %}
+</nav>
+{% endmacro %}
+
+
+{# Plakietka przy numerze partii, gdy brakuje wpisu cła. #}
+{% macro customs_badge(order) %}
+{% set b = customs_badges.get(order.id) %}
+{% if b %}
+{% if b[0] == 0 %}
+<span class="customs-badge customs-badge-none" title="Żaden produkt w tej partii nie ma wpisanego cła">BRAK CŁA</span>
+{% else %}
+<span class="customs-badge customs-badge-partial" title="Cło wpisane przy {{ b[0] }} z {{ b[1] }} produktów">CŁO {{ b[0] }}/{{ b[1] }}</span>
+{% endif %}
+{% endif %}
+{% endmacro %}
+
+
 {% macro sort_th(column, label, extra_class='') %}
 {% set aktywna = filters.sort == column %}
 <th class="sortable {{ extra_class }} {% if aktywna %}{{ 'sorted-asc' if filters.dir == 'asc' else 'sorted-desc' }}{% endif %}"

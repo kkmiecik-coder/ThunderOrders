@@ -2512,9 +2512,75 @@ def _apply_stock_order_sort(query, model, sort_key, direction, amount_attr):
     return query.order_by(model.id.desc())
 
 
+# Filtr cła w zakładkach Polska / Archiwum. Stan partii wynika z jej pozycji
+# (PolandOrderItem.customs_vat_percentage: NULL = nie wpisano, 0 = bez podatku,
+# > 0 = naliczono):
+#   brak      — choć jedna pozycja bez wpisu (także partie uzupełnione częściowo),
+#   zero      — wszystko wpisane, same zera,
+#   naliczone — wszystko wpisane, choć jedna stawka > 0.
+# Anulowane partie nie mają stanu cła — nikt nie dopisuje im cła.
+CUSTOMS_FILTERS = ('brak', 'zero', 'naliczone')
+
+
+def _poland_customs_stats():
+    """Podzapytanie: liczba pozycji, pustych stawek i stawek > 0 na partię."""
+    from sqlalchemy import func, case
+    from modules.products.models import PolandOrderItem
+
+    return db.session.query(
+        PolandOrderItem.poland_order_id.label('poland_order_id'),
+        func.count(PolandOrderItem.id).label('wszystkie'),
+        func.sum(case((PolandOrderItem.customs_vat_percentage.is_(None), 1), else_=0)).label('puste'),
+        func.sum(case((PolandOrderItem.customs_vat_percentage > 0, 1), else_=0)).label('dodatnie'),
+    ).group_by(PolandOrderItem.poland_order_id).subquery()
+
+
+def _apply_customs_filter(query, state, stats=None):
+    """Zawęża zapytanie o partie (PolandOrder) do jednego stanu cła."""
+    from sqlalchemy import and_
+    from modules.products.models import PolandOrder
+
+    if state not in CUSTOMS_FILTERS:
+        return query
+    stats = stats if stats is not None else _poland_customs_stats()
+    warunek = {
+        'brak': stats.c.puste > 0,
+        'zero': and_(stats.c.puste == 0, stats.c.dodatnie == 0),
+        'naliczone': and_(stats.c.puste == 0, stats.c.dodatnie > 0),
+    }[state]
+    return query.join(stats, stats.c.poland_order_id == PolandOrder.id).filter(
+        PolandOrder.status != 'anulowane', warunek)
+
+
+def _customs_counts(base_query):
+    """Liczby na przyciskach filtra cła — z uwzględnieniem pozostałych filtrów."""
+    stats = _poland_customs_stats()
+    liczby = {'': base_query.order_by(None).count()}
+    for stan in CUSTOMS_FILTERS:
+        liczby[stan] = _apply_customs_filter(base_query, stan, stats).order_by(None).count()
+    return liczby
+
+
+def _customs_badges(orders):
+    """Plakietki „BRAK CŁA" / „CŁO x/y" dla partii z widocznej strony.
+
+    Zwraca {partia_id: (wpisane, wszystkie)} tylko dla partii, którym czegoś
+    brakuje; partie z kompletem wpisów i anulowane plakietki nie dostają.
+    """
+    ids = [o.id for o in orders if o.status != 'anulowane']
+    if not ids:
+        return {}
+    stats = _poland_customs_stats()
+    wiersze = db.session.query(stats.c.poland_order_id, stats.c.wszystkie, stats.c.puste).filter(
+        stats.c.poland_order_id.in_(ids), stats.c.puste > 0).all()
+    return {oid: (int(wszystkie) - int(puste), int(wszystkie)) for oid, wszystkie, puste in wiersze}
+
+
 def _read_stock_order_filters():
     """Parametry filtrów i sortowania z URL (wspólne nazwy dla wszystkich zakładek)."""
+    customs = (request.args.get('customs') or '').strip()
     return {
+        'customs': customs if customs in CUSTOMS_FILTERS else '',
         'q': (request.args.get('q') or '').strip(),
         'tracking': (request.args.get('tracking') or '').strip(),
         'date_from': (request.args.get('date_from') or '').strip(),
@@ -2745,6 +2811,8 @@ def stock_orders():
     per_page = resolve_per_page(f'stock_orders_{active_tab}', default=20)
     pagination = None
     to_order_price_map = None
+    customs_counts = {}
+    customs_badges = {}
 
     if active_tab == 'do_zamowienia':
         filtered = _filter_products_to_order(all_products_to_order, filters, payment_filter)
@@ -2768,10 +2836,13 @@ def stock_orders():
         query = _apply_stock_order_filters(
             PolandOrder.query.filter(PolandOrder.is_archived == (active_tab == 'archiwum')),
             PolandOrder, filters)
+        customs_counts = _customs_counts(query)
+        query = _apply_customs_filter(query, filters['customs'])
         query = _apply_stock_order_sort(query, PolandOrder, filters['sort'], filters['dir'],
                                         'total_amount')
         pagination = paginate_with_choice(query, page, per_page)
         poland_orders_list = pagination.items
+        customs_badges = _customs_badges(poland_orders_list)
 
     # Get filter data for modal
     categories = Category.query.filter_by(is_active=True).order_by(Category.name).all()
@@ -2832,6 +2903,8 @@ def stock_orders():
         items_preview=items_preview,
         poland_totals=poland_totals,
         items_preview_limit=ITEMS_PREVIEW_LIMIT,
+        customs_counts=customs_counts,
+        customs_badges=customs_badges,
     )
 
 
