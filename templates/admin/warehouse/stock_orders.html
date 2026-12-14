@@ -1,7 +1,7 @@
 {% extends "admin/base_admin.html" %}
 {# `with context` — makra filtrów, sortowania i paginacji czytają stan strony
    (filters / per_page / pagination) prosto z kontekstu. #}
-{% from "admin/warehouse/macros/stock_orders_macros.html" import order_filters, status_dropdown, product_thumbnail_compact, sort_th, stock_pagination with context %}
+{% from "admin/warehouse/macros/stock_orders_macros.html" import order_filters, status_dropdown, product_thumbnail_compact, sort_th, stock_pagination, customs_chips, customs_badge with context %}
 {% from "components/_bulk_toolbar.html" import bulk_toolbar %}
 
 {% block title %}Zamówienia produktów - ThunderOrders{% endblock %}
@@ -318,6 +318,7 @@
 
             <!-- Filters Section -->
             {{ order_filters('polska', [('zamowione', 'Zamówione'), ('dostarczone_gom', 'Dostarczone GOM'), ('anulowane', 'Anulowane')], has_tracking=true) }}
+            {{ customs_chips() }}
 
             <!-- Poland Orders List -->
             <div class="orders-list">
@@ -351,7 +352,7 @@
                                     <td class="col-checkbox">
                                         <input type="checkbox" class="order-checkbox poland-checkbox" value="{{ order.id }}" onchange="handleCheckboxChangePoland()">
                                     </td>
-                                    <td class="font-semibold">{{ order.order_number }}</td>
+                                    <td class="font-semibold">{{ order.order_number }}{{ customs_badge(order) }}</td>
                                     <td class="products-cell poland-products-cell">
                                         <div class="poland-inner-grid">
                                             <div class="poland-inner-header">
@@ -483,6 +484,7 @@
 
             <!-- Filters Section -->
             {{ order_filters('archiwum', [('zamowione', 'Zamówione'), ('dostarczone_gom', 'Dostarczone GOM'), ('anulowane', 'Anulowane')], has_tracking=true) }}
+            {{ customs_chips() }}
 
             <!-- Archived Poland Orders List -->
             <div class="orders-list">
@@ -515,7 +517,7 @@
                                     <td class="col-checkbox">
                                         <input type="checkbox" class="order-checkbox archiwum-checkbox" value="{{ order.id }}" onchange="handleCheckboxChangeArchiwum()">
                                     </td>
-                                    <td class="font-semibold">{{ order.order_number }}</td>
+                                    <td class="font-semibold">{{ order.order_number }}{{ customs_badge(order) }}</td>
                                     <td class="products-cell poland-products-cell">
                                         <div class="poland-inner-grid">
                                             <div class="poland-inner-header">

@@ -161,3 +161,124 @@ def test_client_side_filtering_is_gone(app, admin, client, make_proxy_order):
     assert 'onclick="sortTable(' not in resp.text
     assert 'oninput="applyFilters' not in resp.text
     assert 'onchange="updateStatusFilter' not in resp.text
+
+
+# ---------------------------------------------------------------------------
+# Filtr cła (zakładki Polska i Archiwum)
+#
+# Stan cła partii wynika z pozycji: NULL = nie wpisano, 0 = bez podatku,
+# > 0 = naliczono. „Bez cła" obejmuje też partie uzupełnione częściowo.
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def partia_z_clem(db, make_poland_order, make_product):
+    """Partia z pozycjami o podanych stawkach cła (None = nie wpisano)."""
+    def _make(number, stawki, status='zamowione', archived=False):
+        from decimal import Decimal
+        from modules.products.models import ProxyOrderItem, PolandOrderItem
+        partia = make_poland_order(number, status=status, archived=archived)
+        for stawka in stawki:
+            produkt = make_product()
+            proxy_item = ProxyOrderItem(proxy_order_id=partia.proxy_order_id,
+                                        product_id=produkt.id, quantity=1,
+                                        unit_price=Decimal('25'), total_price=Decimal('25'))
+            db.session.add(proxy_item)
+            db.session.flush()
+            db.session.add(PolandOrderItem(
+                poland_order_id=partia.id, proxy_order_item_id=proxy_item.id,
+                product_id=produkt.id, quantity=1,
+                customs_vat_percentage=None if stawka is None else Decimal(str(stawka)),
+                customs_vat_amount=None if stawka is None else Decimal('0'),
+            ))
+        db.session.commit()
+        return partia
+    return _make
+
+
+@pytest.fixture
+def cztery_partie(partia_z_clem):
+    partia_z_clem('PL/BRAK', [None, None])
+    partia_z_clem('PL/CZESC', [23, None, None])
+    partia_z_clem('PL/ZERO', [0, 0])
+    partia_z_clem('PL/CLO', [23, 0])
+
+
+def test_customs_filter_brak_includes_partial_batches(app, admin, client, cztery_partie):
+    resp = client.get('/admin/products/stock-orders?tab=polska&customs=brak&sort=order_number&dir=asc')
+    assert _numery(resp, 'PL/') == ['PL/BRAK', 'PL/CZESC']
+
+
+def test_customs_filter_zero_and_naliczone(app, admin, client, cztery_partie):
+    zero = client.get('/admin/products/stock-orders?tab=polska&customs=zero')
+    assert _numery(zero, 'PL/') == ['PL/ZERO']
+
+    clo = client.get('/admin/products/stock-orders?tab=polska&customs=naliczone')
+    assert _numery(clo, 'PL/') == ['PL/CLO']
+
+
+def test_customs_filter_works_in_archiwum(app, admin, client, partia_z_clem):
+    partia_z_clem('PL/A-BRAK', [None], archived=True)
+    partia_z_clem('PL/A-CLO', [23], archived=True)
+    partia_z_clem('PL/BIEZACA', [None])
+
+    resp = client.get('/admin/products/stock-orders?tab=archiwum&customs=brak')
+    assert _numery(resp, 'PL/') == ['PL/A-BRAK']
+
+
+def test_customs_filter_skips_cancelled_batches(app, admin, client, partia_z_clem):
+    """Anulowanej partii nie trzeba dopisywać cła — nie wpada do „Bez cła"."""
+    partia_z_clem('PL/ANUL', [None], status='anulowane')
+    partia_z_clem('PL/BRAK', [None])
+
+    resp = client.get('/admin/products/stock-orders?tab=polska&customs=brak')
+    assert _numery(resp, 'PL/') == ['PL/BRAK']
+
+    wszystkie = client.get('/admin/products/stock-orders?tab=polska')
+    assert sorted(_numery(wszystkie, 'PL/')) == ['PL/ANUL', 'PL/BRAK']
+
+
+def test_customs_filter_combines_with_other_filters(app, admin, client, cztery_partie):
+    resp = client.get('/admin/products/stock-orders?tab=polska&customs=brak&q=CZESC')
+    assert _numery(resp, 'PL/') == ['PL/CZESC']
+
+
+def test_customs_filter_garbage_value_is_ignored(app, admin, client, cztery_partie):
+    resp = client.get('/admin/products/stock-orders?tab=polska&customs=cokolwiek')
+    assert resp.status_code == 200
+    assert len(_numery(resp, 'PL/')) == 4
+
+
+def test_customs_chips_show_counts(app, admin, client, cztery_partie):
+    import re
+    resp = client.get('/admin/products/stock-orders?tab=polska')
+    liczby = dict(re.findall(r'data-customs-chip="(\w*)"[^>]*>.*?<span class="customs-chip-count">(\d+)</span>',
+                             resp.text, re.S))
+    assert liczby == {'': '4', 'brak': '2', 'zero': '1', 'naliczone': '1'}
+
+
+def test_customs_chip_counts_respect_other_filters(app, admin, client, cztery_partie):
+    import re
+    resp = client.get('/admin/products/stock-orders?tab=polska&q=CZESC')
+    liczby = dict(re.findall(r'data-customs-chip="(\w*)"[^>]*>.*?<span class="customs-chip-count">(\d+)</span>',
+                             resp.text, re.S))
+    assert liczby == {'': '1', 'brak': '1', 'zero': '0', 'naliczone': '0'}
+
+
+def test_customs_badges_on_batch_number(app, admin, client, cztery_partie):
+    resp = client.get('/admin/products/stock-orders?tab=polska')
+    assert 'BRAK CŁA' in resp.text
+    assert 'CŁO 1/3' in resp.text
+    # Partie z wpisanym cłem (także 0%) nie dostają plakietki
+    assert resp.text.count('class="customs-badge') == 2
+
+
+def test_customs_chip_links_keep_other_filters_and_reset_page(app, admin, client, cztery_partie):
+    import re, html
+    resp = client.get('/admin/products/stock-orders?tab=archiwum&q=PL&customs=zero&page=2')
+    linki = {k: html.unescape(v) for k, v in
+             re.findall(r'data-customs-chip="(\w*)"[^>]*?href="([^"]*)"', resp.text, re.S)}
+    assert 'customs=brak' in linki['brak'] and 'q=PL' in linki['brak'] and 'tab=archiwum' in linki['brak']
+    assert 'customs=' not in linki['']
+    assert 'page=' not in linki['brak']
+    # Wybrany przycisk zostaje w formularzu pozostałych filtrów
+    assert '<input type="hidden" name="customs" value="zero">' in resp.text
