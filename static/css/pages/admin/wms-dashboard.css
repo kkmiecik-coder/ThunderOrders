@@ -1894,3 +1894,86 @@
     background: #3c2a63;
     color: #ddd6fe;
 }
+
+/* ============================================
+   Przycisk „Skopiuj” przy telefonie, e-mailu i kodzie paczkomatu
+   ============================================ */
+.sr-contact-value {
+    min-width: 0;
+}
+
+.sr-copy-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 26px;
+    height: 26px;
+    margin: -4px 0;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: #999;
+    cursor: pointer;
+    vertical-align: middle;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.sr-copy-btn:hover {
+    background: rgba(0, 0, 0, 0.06);
+    color: #333;
+}
+
+.sr-copy-btn:focus-visible {
+    outline: 2px solid #f093fb;
+    outline-offset: 1px;
+}
+
+.sr-copy-btn svg {
+    pointer-events: none;
+}
+
+.sr-copy-btn .sr-copy-done {
+    display: none;
+}
+
+.sr-copy-btn.is-copied {
+    color: #16a34a;
+}
+
+.sr-copy-btn.is-copied .sr-copy-icon {
+    display: none;
+}
+
+.sr-copy-btn.is-copied .sr-copy-done {
+    display: block;
+}
+
+[data-theme="dark"] .sr-copy-btn {
+    color: rgba(255, 255, 255, 0.45);
+}
+
+[data-theme="dark"] .sr-copy-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.95);
+}
+
+[data-theme="dark"] .sr-copy-btn.is-copied {
+    color: #4ade80;
+}
+
+/* Telefon / dotyk: cel kliknięcia min. 44px */
+@media (max-width: 768px), (pointer: coarse) {
+    .sr-copy-btn {
+        width: 44px;
+        height: 44px;
+        margin: 0 -8px 0 -6px;
+        border-radius: 10px;
+    }
+
+    .sr-copy-btn svg {
+        width: 18px;
+        height: 18px;
+    }
+}

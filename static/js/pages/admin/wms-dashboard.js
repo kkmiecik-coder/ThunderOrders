@@ -249,6 +249,64 @@
     }
 
     // ====================
+    // COPY TO CLIPBOARD (telefon / e-mail / kod paczkomatu)
+    // ====================
+
+    // Stary sposób przez ukryte pole tekstowe: navigator.clipboard działa
+    // tylko na https (i nie w każdej przeglądarce), a magazyn bywa otwierany
+    // po http albo na starszym telefonie.
+    function fallbackCopy(text) {
+        const textArea = document.createElement('textarea');
+        textArea.value = text;
+        textArea.setAttribute('readonly', '');
+        textArea.style.position = 'fixed';
+        textArea.style.top = '0';
+        textArea.style.left = '-9999px';
+        document.body.appendChild(textArea);
+        textArea.select();
+        textArea.setSelectionRange(0, text.length);
+        let ok = false;
+        try {
+            ok = document.execCommand('copy');
+        } catch (err) {
+            ok = false;
+        }
+        document.body.removeChild(textArea);
+        return ok;
+    }
+
+    function showCopied(btn) {
+        btn.classList.add('is-copied');
+        clearTimeout(btn._copyTimer);
+        btn._copyTimer = setTimeout(function() {
+            btn.classList.remove('is-copied');
+        }, 1500);
+    }
+
+    function copyFromButton(btn) {
+        const text = btn.dataset.copyText || '';
+        if (!text) return;
+
+        const done = function() {
+            showCopied(btn);
+            notify('Skopiowano', 'success');
+        };
+        const fallback = function() {
+            if (fallbackCopy(text)) {
+                done();
+            } else {
+                notify('Nie udało się skopiować', 'error');
+            }
+        };
+
+        if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+            navigator.clipboard.writeText(text).then(done).catch(fallback);
+        } else {
+            fallback();
+        }
+    }
+
+    // ====================
     // EVENT LISTENERS
     // ====================
 
@@ -282,6 +340,13 @@
 
         // Delegated clicks for edit/delete
         document.addEventListener('click', function(e) {
+            const copyBtn = e.target.closest('.sr-copy-btn');
+            if (copyBtn) {
+                e.preventDefault();
+                copyFromButton(copyBtn);
+                return;
+            }
+
             const editBtn = e.target.closest('.material-edit');
             if (editBtn) {
                 openMaterialModal(editBtn.dataset.materialId);
