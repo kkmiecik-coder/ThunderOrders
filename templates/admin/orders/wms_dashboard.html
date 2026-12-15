@@ -1,5 +1,6 @@
 {% extends "admin/base_admin.html" %}
 {% from "admin/orders/_album_incl_badges.html" import album_incl_badges %}
+{% from "admin/orders/_copy_btn.html" import copy_btn %}
 
 {% block title %}WMS / Wysyłka - ThunderOrders{% endblock %}
 
@@ -240,7 +241,8 @@
                                 {% if sr.user and sr.user.email %}
                                 <span class="sr-contact-item">
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"></rect><path d="m22 7-10 6L2 7"></path></svg>
-                                    {{ sr.user.email }}
+                                    <span class="sr-contact-value">{{ sr.user.email }}</span>
+                                    {{ copy_btn(sr.user.email, 'e-mail') }}
                                 </span>
                                 {% else %}
                                 <span class="sr-contact-item sr-contact-missing">
@@ -251,7 +253,8 @@
                                 {% if sr.user and sr.user.phone %}
                                 <span class="sr-contact-item">
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
-                                    {{ sr.user.phone }}
+                                    <span class="sr-contact-value">{{ sr.user.phone }}</span>
+                                    {{ copy_btn(sr.user.phone, 'telefon') }}
                                 </span>
                                 {% else %}
                                 <span class="sr-contact-item sr-contact-missing">
@@ -271,7 +274,7 @@
                                     {% if sr.shipping_address %}<span class="sr-address-line">{{ sr.shipping_address }},</span>{% endif %}
                                     <span class="sr-address-line">{{ sr.shipping_postal_code }} {{ sr.shipping_city }}</span>
                                     {% else %}
-                                    <span class="sr-address-line sr-address-head">{{ sr.pickup_courier }} · {{ sr.pickup_point_id }}</span>
+                                    <span class="sr-address-line sr-address-head">{{ sr.pickup_courier }} · {{ sr.pickup_point_id }}{% if sr.pickup_point_id %} {{ copy_btn(sr.pickup_point_id, 'kod paczkomatu') }}{% endif %}</span>
                                     {% if sr.pickup_address %}<span class="sr-address-line">{{ sr.pickup_address }},</span>{% endif %}
                                     <span class="sr-address-line">{{ sr.pickup_postal_code }} {{ sr.pickup_city }}</span>
                                     {% endif %}
