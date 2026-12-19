@@ -282,3 +282,16 @@ def test_customs_chip_links_keep_other_filters_and_reset_page(app, admin, client
     assert 'page=' not in linki['brak']
     # Wybrany przycisk zostaje w formularzu pozostałych filtrów
     assert '<input type="hidden" name="customs" value="zero">' in resp.text
+
+
+@pytest.mark.parametrize('tab, archived', [('polska', False), ('archiwum', True)])
+def test_polska_status_filter_offers_urzad_celny(app, admin, client, make_poland_order, tab, archived):
+    """Status „Urząd celny” był w zmianie statusu, ale brakowało go w filtrze."""
+    make_poland_order('PL/00001', status='urzad_celny', archived=archived)
+    make_poland_order('PL/00002', status='zamowione', archived=archived)
+
+    wszystkie = client.get(f'/admin/products/stock-orders?tab={tab}')
+    assert 'name="status" value="urzad_celny"' in wszystkie.text
+
+    resp = client.get(f'/admin/products/stock-orders?tab={tab}&status=urzad_celny')
+    assert _numery(resp, 'PL') == ['PL/00001']
