@@ -313,8 +313,8 @@ def admin_form(cid=None):
         if not data['bonus_ids']:
             data['errors'].append('Wybierz co najmniej jeden produkt-gratis.' if data['kind'] == KIND_GRATIS
                                   else 'Wybierz co najmniej jeden kupiony produkt.')
-        if not data['rows']:
-            data['errors'].append('Dodaj co najmniej jeden rodzaj karty.')
+        # Rodzaje kart nie są wymagane w szkicu — można je dodać później przez „Edytuj”.
+        # Pilnuje ich dopiero publikacja (klientki układają z nich ranking).
     if data['errors']:
         for message in data['errors']:
             flash(message, 'error')
@@ -465,8 +465,12 @@ def admin_publish(cid):
     if campaign.status != STATUS_DRAFT:
         flash('Akcja została już opublikowana.', 'error')
         return _detail_redirect(cid)
-    if not campaign.card_types or not campaign.pages or not campaign.pools:
-        flash('Uzupełnij strony ofert, produkt-gratis i rodzaje kart przed publikacją.', 'error')
+    if not campaign.pages or not campaign.pools:
+        flash('Uzupełnij strony ofert i produkt-gratis przed publikacją.', 'error')
+        return _detail_redirect(cid)
+    if not campaign.card_types:
+        flash('Dodaj co najmniej jeden rodzaj karty przed publikacją (przycisk „Edytuj”) — '
+              'klientki układają z nich ranking.', 'error')
         return _detail_redirect(cid)
     if campaign.race_at is None:
         flash('Ustaw datę i godzinę startu zgłoszeń przed publikacją.', 'error')
