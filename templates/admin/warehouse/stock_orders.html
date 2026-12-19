@@ -317,7 +317,7 @@
             <!-- POLSKA Tab Content -->
 
             <!-- Filters Section -->
-            {{ order_filters('polska', [('zamowione', 'Zamówione'), ('dostarczone_gom', 'Dostarczone GOM'), ('anulowane', 'Anulowane')], has_tracking=true) }}
+            {{ order_filters('polska', [('zamowione', 'Zamówione'), ('urzad_celny', 'Urząd celny'), ('dostarczone_gom', 'Dostarczone GOM'), ('anulowane', 'Anulowane')], has_tracking=true) }}
             {{ customs_chips() }}
 
             <!-- Poland Orders List -->
@@ -483,7 +483,7 @@
             <!-- ARCHIWUM Tab Content -->
 
             <!-- Filters Section -->
-            {{ order_filters('archiwum', [('zamowione', 'Zamówione'), ('dostarczone_gom', 'Dostarczone GOM'), ('anulowane', 'Anulowane')], has_tracking=true) }}
+            {{ order_filters('archiwum', [('zamowione', 'Zamówione'), ('urzad_celny', 'Urząd celny'), ('dostarczone_gom', 'Dostarczone GOM'), ('anulowane', 'Anulowane')], has_tracking=true) }}
             {{ customs_chips() }}
 
             <!-- Archived Poland Orders List -->
