@@ -159,6 +159,9 @@
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="gc-btn gc-btn--primary">Rozdziel karty</button>
         </form>
+        {% elif not campaign.card_types %}
+        <p class="gc-hint">Nie ma jeszcze rodzajów kart. Dodaj je przez „Edytuj” przed opublikowaniem akcji —
+            klientki układają z nich ranking.</p>
         {% else %}
         <ul>
             {% for t in campaign.card_types %}

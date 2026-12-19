@@ -96,7 +96,8 @@
             <h2>Rodzaje kart</h2>
             <p class="gc-hint gc-hint--lead">Ilość sztuk wpisujesz osobno dla każdego gratisu / produktu. Możesz to zrobić od razu
                 albo zostawić puste i uzupełnić później w szczegółach akcji, po zamknięciu zgłoszeń
-                (zanim klikniesz „Rozdziel karty”).</p>
+                (zanim klikniesz „Rozdziel karty”).{% if not locked %} Same rodzaje kart też możesz dodać później
+                przez „Edytuj” — ale przed opublikowaniem akcji.{% endif %}</p>
             <div id="gcTypeList">
                 {% for row in data.rows %}
                 <div class="gc-type-row">

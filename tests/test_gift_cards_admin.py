@@ -156,11 +156,49 @@ def test_create_without_quantity_field_still_works(client, admin, db, setup):
     assert _qty(c, c.card_types[0]) is None
 
 
-def test_create_without_types_shows_error(client, admin, db, setup):
+def test_create_without_types_saves_draft(client, admin, db, setup):
+    """Szkic da się zapisać bez rodzajów kart — dodaje się je później przez „Edytuj”."""
     from modules.gift_cards.models import GiftCampaign
     bonus, page = setup
     resp = client.post(BASE + '/nowa', data={'name': 'X', 'offer_page_ids': [page.id],
                                              'bonus_product_ids': [bonus.id]})
+    assert resp.status_code == 302
+    c = GiftCampaign.query.one()
+    assert c.status == 'szkic' and c.card_types == []
+    assert c.bonus_product_ids == [bonus.id] and c.offer_page_ids == [page.id]
+    html = client.get(f'{BASE}/{c.id}').get_data(as_text=True)
+    assert 'Nie ma jeszcze rodzajów kart' in html
+    assert client.get(f'{BASE}/{c.id}/edytuj').status_code == 200
+
+
+def test_types_can_be_added_later_to_draft(client, admin, db, setup):
+    bonus, page = setup
+    c = _campaign(db, bonus, page, types=())
+    resp = client.post(f'{BASE}/{c.id}/edytuj', data={
+        'name': 'Akcja', 'offer_page_ids': [page.id], 'bonus_product_ids': [bonus.id],
+        'type_name': ['San', 'Yunho'], 'type_existing_image': ['', '']})
+    assert resp.status_code == 302
+    db.session.refresh(c)
+    assert [t.name for t in c.card_types] == ['San', 'Yunho']
+
+
+def test_publish_without_types_is_blocked(client, admin, db, setup, make_user, make_order,
+                                          maile_synchronicznie):
+    from extensions import mail
+    from modules.gift_cards.models import GiftCampaign
+    bonus, page = setup
+    c = _campaign(db, bonus, page, types=())
+    _entitled(db, make_user, make_order, bonus, page)
+    with mail.record_messages() as outbox:
+        client.post(f'{BASE}/{c.id}/publikuj')
+    assert db.session.get(GiftCampaign, c.id).status == 'szkic' and outbox == []
+    with client.session_transaction() as sess:
+        assert any('rodzaj karty' in msg for cat, msg in sess['_flashes'] if cat == 'error')
+
+
+def test_still_requires_pages_and_products(client, admin, db, setup):
+    from modules.gift_cards.models import GiftCampaign
+    resp = client.post(BASE + '/nowa', data={'name': 'X'})
     assert resp.status_code == 200
     assert GiftCampaign.query.count() == 0
 
