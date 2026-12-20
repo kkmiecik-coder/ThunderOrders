@@ -324,6 +324,16 @@
                             <span class="full-set-unit">szt. sprzedanych</span>
                         </div>
                         {% endif %}
+                        {% if set.full_set_customers %}
+                        <div class="full-set-buyers">
+                            <span class="full-set-buyers-title">Kupiły pełny set:</span>
+                            <ul class="full-set-buyers-list">
+                                {% for buyer in set.full_set_customers %}
+                                <li class="full-set-buyer">{{ buyer.name }}{% if buyer.quantity > 1 %} <span class="full-set-buyer-qty">×{{ buyer.quantity }}</span>{% endif %}</li>
+                                {% endfor %}
+                            </ul>
+                        </div>
+                        {% endif %}
                         <div class="set-total-summary">
                             <span>Łącznie sprzedanych setów:</span>
                             <span class="set-total-count">{{ set.total_sets_sold }}</span>

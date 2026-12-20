@@ -625,6 +625,21 @@ function renderSetsMatrix(setsData) {
                 }
                 html += '</div>';
             }
+            // Osoby, które kupiły pełny set — osobno, poza macierzą
+            if (set.full_set_customers && set.full_set_customers.length > 0) {
+                html += '<div class="full-set-buyers">';
+                html += '<span class="full-set-buyers-title">Kupiły pełny set:</span>';
+                html += '<ul class="full-set-buyers-list">';
+                for (var b = 0; b < set.full_set_customers.length; b++) {
+                    var buyer = set.full_set_customers[b];
+                    html += '<li class="full-set-buyer">' + escapeHtml(buyer.name);
+                    if (buyer.quantity > 1) {
+                        html += ' <span class="full-set-buyer-qty">×' + buyer.quantity + '</span>';
+                    }
+                    html += '</li>';
+                }
+                html += '</ul></div>';
+            }
             // Total sets sold summary
             var totalSetsSold = (set.total_sets_sold !== undefined) ? set.total_sets_sold : set.ordered_sets;
             var fullSetSold = (set.full_set_sold !== undefined) ? set.full_set_sold : 0;
