@@ -6979,3 +6979,76 @@ html.pet-rig-rm .pets-window { transition: none; animation: none; }
 [data-theme="dark"] #deadlinesModal .modal-body label {
     color: #9ca3af;
 }
+
+/* ==========================================
+   MODAL: przeliczanie gratisów
+   ========================================== */
+
+.bonus-recalc-modal {
+  max-width: 520px;
+}
+
+.bonus-recalc-lead {
+  margin: 0 0 12px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.bonus-recalc-info {
+  padding: 12px 0;
+  font-size: 14px;
+  color: var(--text-primary);
+}
+
+.bonus-recalc-error {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--error);
+}
+
+.bonus-recalc-list {
+  margin: 0;
+  padding: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.bonus-recalc-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-color);
+  font-size: 14px;
+  color: var(--text-primary);
+}
+
+.bonus-recalc-row:last-child {
+  border-bottom: none;
+}
+
+.bonus-recalc-what {
+  font-weight: 600;
+  color: var(--primary-color);
+}
+
+.bonus-recalc-why {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--warning);
+}
+
+.bonus-recalc-row--skipped .bonus-recalc-who,
+.bonus-recalc-row--skipped .bonus-recalc-what {
+  opacity: 0.55;
+}
+
+[data-theme="dark"] .bonus-recalc-row {
+  border-bottom-color: rgba(240, 147, 251, 0.1);
+}
+
+[data-theme="dark"] .bonus-recalc-what {
+  color: #f093fb;
+}

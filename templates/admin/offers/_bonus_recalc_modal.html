@@ -1,0 +1,29 @@
+{# Okienko „Przelicz gratisy” — podgląd brakujących gratisów i dopisanie ich.
+   Dołączane na podsumowaniu i w podglądzie na żywo (tylko admin, strona exclusive). #}
+<div id="bonusRecalcModal" class="modal-overlay">
+    <div class="modal-content bonus-recalc-modal">
+        <div class="modal-header">
+            <h2>Przelicz gratisy</h2>
+            <button type="button" class="modal-close" data-close-bonus-recalc aria-label="Zamknij">&times;</button>
+        </div>
+        <div class="modal-body">
+            <p class="bonus-recalc-lead">
+                Sprawdzam wszystkie zamówienia na tej stronie według obecnych ustawień gratisów
+                i dopisuję te, których brakuje. Nikomu nic nie zabieram.
+            </p>
+            <div id="bonusRecalcLoading" class="bonus-recalc-info">Liczę…</div>
+            <div id="bonusRecalcEmpty" class="bonus-recalc-info" style="display: none;">
+                Wszystkie gratisy są już w zamówieniach — nie ma czego dopisać.
+            </div>
+            <div id="bonusRecalcError" class="bonus-recalc-error" style="display: none;"></div>
+            <ul id="bonusRecalcList" class="bonus-recalc-list" style="display: none;"></ul>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-close-bonus-recalc>Anuluj</button>
+            <button type="button" id="bonusRecalcSubmit" class="btn btn-primary" disabled>Dopisz gratisy</button>
+        </div>
+    </div>
+</div>
+<script>
+    window.BONUS_RECALC_URL = "{{ url_for('admin.offers_recalc_bonuses', page_id=page.id) }}";
+</script>

@@ -2158,6 +2158,63 @@ def offers_cancel_orders(page_id):
 
 
 # ============================================
+# Przeliczanie gratisów wstecz
+# ============================================
+
+@admin_bp.route('/offers/<int:page_id>/bonuses/recalc', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def offers_recalc_bonuses(page_id):
+    """
+    Gratisy dodane do strony po złożeniu części zamówień.
+
+    GET — podgląd: komu i ile gratisów brakuje (nic nie zapisuje).
+    POST — dopisuje brakujące gratisy do zamówień.
+    """
+    from modules.offers.bonus_recalc import plan_bonus_recalc, apply_bonus_recalc
+    from utils.activity_logger import log_activity
+
+    page = OfferPage.query.get_or_404(page_id)
+    if page.page_type != 'exclusive':
+        return jsonify({'success': False,
+                        'message': 'Przeliczanie gratisów działa tylko na stronach exclusive.'}), 400
+
+    if request.method == 'GET':
+        return jsonify({'success': True, 'rows': plan_bonus_recalc(page)})
+
+    try:
+        rows = apply_bonus_recalc(page)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception(f'Przeliczanie gratisów nie powiodło się (page_id={page.id})')
+        return jsonify({'success': False,
+                        'message': 'Nie udało się dopisać gratisów. Spróbuj ponownie.'}), 500
+
+    added = [r for r in rows if not r['skipped']]
+    skipped = [r for r in rows if r['skipped']]
+    for r in added:
+        try:
+            log_activity(
+                user=current_user,
+                action='order_gratis_added',
+                entity_type='order',
+                entity_id=r['order_id'],
+                new_value={'product_id': r['product_id'], 'product_name': r['product_name'],
+                           'quantity': r['quantity'], 'source': 'przeliczenie gratisów',
+                           'offer_page_id': page.id},
+            )
+        except Exception:
+            pass
+
+    message = f'Dopisano gratisy do {len(added)} zamówień.' if added else 'Wszystkie gratisy były już na miejscu.'
+    if skipped:
+        message += f' Pominięto {len(skipped)} (zamówienia już spakowane lub wysłane).'
+    return jsonify({'success': True, 'added': len(added), 'skipped': len(skipped),
+                    'rows': rows, 'message': message})
+
+
+# ============================================
 # Aktualizacja ustawień Offers Closure
 # ============================================
 
