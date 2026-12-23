@@ -37,7 +37,10 @@ class PaymentReminderLog(db.Model):
     sent_at = db.Column(UTCDateTime, default=utcnow, nullable=False)
 
     config = db.relationship('PaymentReminderConfig', back_populates='logs')
-    order = db.relationship('Order', backref=db.backref('reminder_logs', lazy='dynamic'))
+    # cascade: usunięcie zamówienia kasuje jego logi przypomnień (order_id jest NOT NULL —
+    # bez tego SQLAlchemy próbował wpisać NULL i usuwanie kończyło się błędem 500).
+    order = db.relationship('Order', backref=db.backref('reminder_logs', lazy='dynamic',
+                                                        cascade='all, delete-orphan'))
 
     def __repr__(self):
         return f'<PaymentReminderLog order={self.order_id} config={self.config_id} stage={self.stage}>'
