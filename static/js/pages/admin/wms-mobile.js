@@ -455,13 +455,14 @@
         return card;
     }
 
-    // Plakietki „CAŁY ALBUM ×N” / „SAMO INCL ×N” dla pozycji exclusive.
+    // Plakietki „CAŁY ALBUM ×N” / „SAMO INCL ×N” / „SAM POB ×N” dla pozycji exclusive.
     // Liczby liczy serwer (OrderItem.album_incl_split); null = nie dotyczy pozycji.
     function albumInclBadges(item) {
-        if (item.album_quantity == null && item.incl_quantity == null) return null;
+        if (item.album_quantity == null && item.incl_quantity == null && !item.pob_quantity) return null;
         var wrap = document.createElement('div');
         wrap.className = 'wms-ai-badges';
-        [['album', 'CAŁY ALBUM', item.album_quantity], ['incl', 'SAMO INCL', item.incl_quantity]]
+        [['album', 'CAŁY ALBUM', item.album_quantity], ['incl', 'SAMO INCL', item.incl_quantity],
+         ['pob', 'SAM POB', item.pob_quantity]]
             .forEach(function (b) {
                 if (!b[2]) return;
                 var span = document.createElement('span');

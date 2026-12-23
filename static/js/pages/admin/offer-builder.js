@@ -79,6 +79,7 @@ function initOfferBuilder(config) {
 
     // Setup preview enabled toggle (Wyłączone/Włączone)
     setupPreviewToggle();
+    setupPobOnlyToggle();
 
     // Initialize audience state from pre-rendered chips
     initAudienceState();
@@ -229,6 +230,30 @@ function setupPreviewToggle() {
     });
 
     // Initial state
+    updateActiveLabel();
+}
+
+/**
+ * Przełącznik „Sprzedaż samych POB-ów” (tylko strony exclusive).
+ * Nie = unchecked (pob_only=false), Tak = checked (=true)
+ */
+function setupPobOnlyToggle() {
+    const toggle = document.getElementById('pobOnlyToggle');
+    const labelOff = document.getElementById('labelPobOnlyOff');
+    const labelOn = document.getElementById('labelPobOnlyOn');
+
+    if (!toggle) return;
+
+    function updateActiveLabel() {
+        if (labelOff) labelOff.classList.toggle('active', !toggle.checked);
+        if (labelOn) labelOn.classList.toggle('active', toggle.checked);
+    }
+
+    toggle.addEventListener('change', function() {
+        updateActiveLabel();
+        markDirty();
+    });
+
     updateActiveLabel();
 }
 
@@ -988,6 +1013,10 @@ function collectPageData() {
         user_ids: Object.keys(_audienceState.users).map(Number),
         sections: []
     };
+
+    // Same POB-y — przełącznik jest tylko na stronach exclusive
+    const pobOnlyToggle = document.getElementById('pobOnlyToggle');
+    if (pobOnlyToggle) data.pob_only = pobOnlyToggle.checked;
 
     // Collect sections
     document.querySelectorAll('.section-card').forEach((section, index) => {

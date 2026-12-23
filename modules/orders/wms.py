@@ -142,6 +142,8 @@ def _build_session_data(session):
             items_data.append({
                 'album_quantity': podzial[0] if podzial else None,
                 'incl_quantity': podzial[1] if podzial else None,
+                # Plakietka „SAM POB” — strona „sprzedaż samych POB-ów”.
+                'pob_quantity': item.pob_only_quantity,
                 'id': item.id,
                 'product_name': item.product_name,
                 'gift_cards_label': item.gift_cards_label,

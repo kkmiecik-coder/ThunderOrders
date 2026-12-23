@@ -1895,6 +1895,17 @@
     color: #ddd6fe;
 }
 
+/* „SAM POB ×N” — strona z samymi POB-ami (sama karta, bez albumu i incl). */
+.ai-badge--pob {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+[data-theme="dark"] .ai-badge--pob {
+    background: #4a3512;
+    color: #fde68a;
+}
+
 /* ============================================
    Przycisk „Skopiuj” przy telefonie, e-mailu i kodzie paczkomatu
    ============================================ */
