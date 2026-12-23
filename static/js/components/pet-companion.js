@@ -644,6 +644,19 @@
             bubble.hidden && document.visibilityState !== 'hidden' && !reducedMotion();
     }
 
+    /**
+     * Dymek z zewnątrz (np. przypomnienie o płatności, pet-pay-nudge.js): tylko spacerujący, nieśpiący,
+     * niezajęty towarzysz z pustym dymkiem; sprawa zamknięta × w tej sesji nie wraca. -> true, gdy pokazano.
+     */
+    function sayExternal(text, opts) {
+        opts = opts || {};
+        if (mode !== 'walk' || !pet || pet.asleep || el.hidden || claim || held || !bubble.hidden) return false;
+        if (topicClosed(opts.topic)) return false;
+        showBubble(String(text || ''), { topic: opts.topic || null, link: opts.link || null, ms: opts.ms || 12000 });
+        markBubble();
+        return true;
+    }
+
     function rectNow() {
         var r = el.getBoundingClientRect();
         return { x: r.left, y: r.top, w: r.width, h: r.height };
@@ -1146,7 +1159,8 @@
         // Na stronie domku wszystkie pupile są na wierzchu — towarzysz z linkiem „Do świata" byłby dublem
         if (document.getElementById('petsApp')) return;
         if (mode === 'walk') {
-            window.PetCompanionApi = { ready: apiReady, rect: rectNow, claim: claimPet, runTo: runTo, face: faceDir, floor: floorAt };
+            window.PetCompanionApi = { ready: apiReady, rect: rectNow, claim: claimPet, runTo: runTo, face: faceDir, floor: floorAt,
+                say: sayExternal };
             document.dispatchEvent(new CustomEvent('pets:companion-api'));   // pet-jokes.js startuje po rejestracji API
         }
         window.PetsState.onChange(function (state) {
