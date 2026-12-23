@@ -571,3 +571,210 @@ html.pet-rig-rm .pet-room__name { transition: none; }
 html.pet-rig-rm .pet-room__pet.is-walking .pet-room__body,
 html.pet-rig-rm .pet-room__pet.is-running .pet-room__body,
 html.pet-rig-rm .pet-room__pet.is-hopping .pet-room__body { animation: none; }
+
+/* =============================================================================================
+   Choinka (sezon 1.12–6.01, room.js setupXmas; spec 2026-12-23-choinka-pupili-design.md)
+   Stoi między regałem a koszem z zabawkami, za pupilami. Kolory bombek: pf-xmas-c0…c5.
+   ============================================================================================= */
+.pet-room.has-xmas .pet-room__pets { pointer-events: none; }   /* klik przechodzi do choinki pod pupilami */
+
+.pet-room__xmas,
+.pet-room__xmas-hit { left: 23.5%; bottom: 27.5%; width: 13%; }
+.pet-room.is-narrow .pet-room__xmas,
+.pet-room.is-narrow .pet-room__xmas-hit { left: 26%; bottom: 40.5%; width: 14%; }
+
+.pet-room__xmas { overflow: visible; }
+.pet-room__xmas .pf-xmas-trunk { fill: #8a5a34; }
+.pet-room__xmas .pf-xmas-tree-l { fill: #3f9d5b; }
+.pet-room__xmas .pf-xmas-tree { fill: #2f8a4c; }
+.pet-room__xmas .pf-xmas-tree-d { fill: #24763f; }
+.pet-room__xmas .pf-xmas-garland { fill: none; stroke: #f8d66d; stroke-width: 1.4; stroke-linecap: round; opacity: 0.85; }
+.pet-room__xmas .pf-xmas-box { fill: #c2410c; }
+.pet-room__xmas .pf-xmas-box-lid { fill: #ea580c; }
+
+/* Lampki: trzy grupy migają na zmianę; w nocy i w ciemnym motywie mocniej */
+.pet-room__xmas .pf-xmas-light { animation: pf-xmas-blink 1.8s ease-in-out infinite; }
+.pet-room__xmas .pf-xmas-light--0 { fill: #fde047; }
+.pet-room__xmas .pf-xmas-light--1 { fill: #f87171; animation-delay: 0.6s; }
+.pet-room__xmas .pf-xmas-light--2 { fill: #7dd3fc; animation-delay: 1.2s; }
+.pet-room.is-night .pet-room__xmas .pf-xmas-light,
+[data-theme="dark"] .pet-room__xmas .pf-xmas-light { filter: drop-shadow(0 0 2px currentColor) brightness(1.25); }
+
+@keyframes pf-xmas-blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pet-room__xmas .pf-xmas-light { animation: none; }
+}
+html.pet-rig-rm .pet-room__xmas .pf-xmas-light { animation: none; }
+
+/* Miejsca na bombki: delikatna kropka, póki pusto; bombka po zawieszeniu */
+.pet-room__xmas .pf-xmas-spot { fill: rgba(255, 255, 255, 0.55); }
+.pet-room__xmas .pf-xmas-ball,
+.pet-room__xmas .pf-xmas-shine { display: none; }
+.pet-room__xmas .pf-xmas-slot.is-hung .pf-xmas-spot { display: none; }
+.pet-room__xmas .pf-xmas-slot.is-hung .pf-xmas-ball,
+.pet-room__xmas .pf-xmas-slot.is-hung .pf-xmas-shine { display: inline; }
+.pet-room__xmas .pf-xmas-shine { fill: rgba(255, 255, 255, 0.75); }
+.pet-room__xmas .pf-xmas-slot.is-hung .pf-xmas-ball { animation: pf-xmas-pop 0.35s ease-out; transform-box: fill-box; transform-origin: center; }
+
+@keyframes pf-xmas-pop {
+    0% { transform: scale(0.2); }
+    70% { transform: scale(1.15); }
+    100% { transform: scale(1); }
+}
+
+.pet-room__xmas .pf-xmas-star { display: none; fill: #facc15; stroke: #ca8a04; stroke-width: 0.8; }
+.pet-room__xmas.has-star .pf-xmas-star { display: inline; filter: drop-shadow(0 0 3px rgba(250, 204, 21, 0.8)); }
+
+/* Kolory bombek (choinka, pudełko, paleta, bombka niesiona przez pupila) */
+.pf-xmas-c0 { --xmas-c: #e11d48; }
+.pf-xmas-c1 { --xmas-c: #f59e0b; }
+.pf-xmas-c2 { --xmas-c: #8b5cf6; }
+.pf-xmas-c3 { --xmas-c: #3b82f6; }
+.pf-xmas-c4 { --xmas-c: #cbd5e1; }
+.pf-xmas-c5 { --xmas-c: #f472b6; }
+.pet-room__xmas .pf-xmas-ball,
+.pet-room__xmas .pf-xmas-box-ball { fill: var(--xmas-c, #e11d48); }
+
+/* Obszar kliknięcia choinki (pod warstwą pupili) */
+.pet-room__xmas-hit {
+    position: absolute;
+    aspect-ratio: 110 / 140;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: none;
+    border-radius: 40% 40% 12px 12px;
+    background: transparent;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+}
+.pet-room__xmas-hit:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+.pet-room__xmas-hit:disabled { cursor: progress; }
+
+/* Bombka niesiona przez pupila — nad głową */
+.pet-room__carry {
+    position: absolute;
+    left: 50%;
+    top: -6%;
+    width: 22%;
+    min-width: 12px;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.85) 0 18%, var(--xmas-c, #e11d48) 22%);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
+    transform: translateX(-50%);
+    pointer-events: none;
+    animation: pf-xmas-bob 0.5s ease-in-out infinite alternate;
+}
+.pet-room__carry.is-star {
+    border-radius: 0;
+    background: #facc15;
+    clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+    box-shadow: none;
+}
+@keyframes pf-xmas-bob { to { transform: translateX(-50%) translateY(-4px); } }
+html.pet-rig-rm .pet-room__carry { animation: none; }
+@media (prefers-reduced-motion: reduce) { .pet-room__carry { animation: none; } }
+
+/* Komunikat nad choinką */
+.pet-room__xmas-msg {
+    position: absolute;
+    left: 30%;
+    bottom: 62%;
+    z-index: 175;
+    transform: translateX(-50%);
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: #ffffff;
+    color: #14532d;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+    pointer-events: none;
+}
+.pet-room.is-narrow .pet-room__xmas-msg { left: 50%; bottom: 70%; white-space: normal; text-align: center; max-width: calc(100% - 24px); }
+.pet-room__xmas-msg[hidden] { display: none; }
+
+/* Pasek „Ubierz choinkę”: przycisk w lewym górnym rogu pokoju, po kliknięciu kolory i „Od nowa” */
+.pet-room__xmas-bar {
+    position: absolute;
+    left: 10px;
+    top: 10px;
+    z-index: 170;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    max-width: calc(100% - 20px);
+}
+
+.pet-room__xmas-toggle,
+.pet-room__xmas-reset {
+    min-height: 44px;
+    padding: 0 14px;
+    border: none;
+    border-radius: 999px;
+    background: #166534;
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
+}
+.pet-room__xmas-toggle { display: inline-flex; align-items: center; gap: 8px; }
+.pet-room__xmas-swatch {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.85);
+    background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.8) 0 16%, var(--xmas-c, #e11d48) 20%);
+    flex-shrink: 0;
+}
+.pet-room__xmas-toggle[aria-expanded="true"] { background: #14532d; }
+
+.pet-room__xmas-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.96);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+}
+.pet-room__xmas-panel[hidden] { display: none; }
+
+.pet-room__xmas-hint { font-size: 12px; color: #374151; }
+
+.pet-room__xmas-colors { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.pet-room__xmas-color {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 3px solid transparent;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.8) 0 16%, var(--xmas-c) 20%);
+    cursor: pointer;
+}
+.pet-room__xmas-color[aria-pressed="true"] { border-color: #111827; }
+.pet-room__xmas-color:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+
+.pet-room__xmas-reset {
+    align-self: flex-start;
+    background: #e5e7eb;
+    color: #1f2937;
+    box-shadow: none;
+}
+
+[data-theme="dark"] .pet-room__xmas-panel { background: rgba(31, 27, 46, 0.97); }
+[data-theme="dark"] .pet-room__xmas-hint { color: rgba(255, 255, 255, 0.75); }
+[data-theme="dark"] .pet-room__xmas-color[aria-pressed="true"] { border-color: #ffffff; }
+[data-theme="dark"] .pet-room__xmas-reset { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
+[data-theme="dark"] .pet-room__xmas-msg { background: #1f1b2e; color: #bbf7d0; }
+[data-theme="dark"] .pet-room__xmas .pf-xmas-spot { fill: rgba(255, 255, 255, 0.35); }
