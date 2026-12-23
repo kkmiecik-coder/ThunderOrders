@@ -6,17 +6,19 @@ Data: 2026-12-23 · Zamawia: Karolina · Termin: działa w Wigilię 24.12.2026
 Świąteczna niespodzianka w świecie pupili: w domku stoi choinka, klientki codziennie wieszają
 na niej bombkę i choinka z dnia na dzień robi się pełniejsza. Powód, żeby wracać do pupila w święta.
 
-## Co widzi klientka
+## Co widzi klientka (poprawione 23.12 — ubieranie od razu, nie bombka dziennie)
 - W domku pupili (pełny pokój, nie widget na dashboardzie) między regałem a koszem z zabawkami
-  stoi choinka z gwiazdą i migającymi lampkami (mocniej świecą w nocy i w ciemnym motywie).
-- Pierwsze wejście: „na dobry początek” wiszą 3 bombki. Potem raz dziennie (dzień wg czasu
-  polskiego) może kliknąć choinkę i powiesić kolejną bombkę w losowym kolorze. Gdy dzisiejsza
-  już wisi — dymek „Wróć jutro po kolejną bombkę!”. Choinka mieści 12 bombek; pełna — „Choinka ubrana!”.
+  stoi choinka z migającymi lampkami (mocniej świecą w nocy i w ciemnym motywie), obok pudełko z ozdobami.
+- Na start choinka jest goła: 12 delikatnie świecących miejsc na bombki + miejsce na gwiazdę na czubku.
+- Stuk w puste miejsce = bombka; stuk w bombkę = następny kolor (czerwona, złota, fioletowa,
+  niebieska, srebrna, różowa — w kółko). Stuk w czubek = gwiazda.
+- Wszystkie bombki + gwiazda = „Choinka ubrana!”, pupile podskakują z radości.
+- Przycisk „Od nowa” pod choinką zdejmuje wszystkie ozdoby.
 - Widoczna od 1 grudnia do 6 stycznia (czas polski); poza tym okresem nie ma jej wcale.
 
 ## Podejścia
 - **A. Sama choinka (dekoracja)** — najszybsza, ale bez zabawy.
-- **B. Choinka + bombki zapisane w telefonie (localStorage)** — WYBRANE przez Karolinę. Szybkie do
+- **B. Choinka + ubieranie, zapis w telefonie (localStorage)** — WYBRANE przez Karolinę. Szybkie do
   zrobienia na jutro; minus: na innym urządzeniu / w trybie prywatnym choinka zaczyna od nowa.
 - **C. Bombki zapisane w bazie** — działa na każdym urządzeniu, ale wymaga migracji i API; nie zdąży
   na Wigilię. Do rozważenia na kolejne święta.
