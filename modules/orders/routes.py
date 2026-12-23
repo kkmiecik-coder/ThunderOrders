@@ -2186,6 +2186,7 @@ def settings():
         maintenance_message=Settings.get_value('maintenance_message', ''),
         maintenance_eta=Settings.get_value('maintenance_eta', ''),
         delivery_config=pobierz_konfig_dostawy(),
+        inpost_geowidget_token=Settings.get_value('inpost_geowidget_token', '') or '',
         page_title='Ustawienia zamówień'
     )
 
@@ -2227,6 +2228,32 @@ def update_ocr_settings():
 
     flash('Ustawienia OCR zostały zapisane.', 'success')
     return redirect(url_for('orders.settings') + '#tab-payment-methods')
+
+
+@orders_bp.route('/admin/orders/settings/inpost-map', methods=['POST'])
+@login_required
+@role_required('admin')
+def update_inpost_map_settings():
+    """Klucz mapy paczkomatów InPost (Geowidget v5) z Managera Paczek.
+
+    Klucz jest publiczny (InPost każe wstawić go na stronę), ale trafia do atrybutu HTML,
+    więc przyjmujemy tylko znaki z tokenów (litery, cyfry, . _ - + / =). Pusty = mapa wyłączona.
+    """
+    import re
+    from modules.auth.models import Settings
+    from utils.activity_logger import log_activity
+
+    token = (request.form.get('token') or '').strip()
+    if token and (len(token) > 4000 or not re.fullmatch(r'[A-Za-z0-9._\-+/=]+', token)):
+        flash('Klucz mapy ma niedozwolone znaki — skopiuj go jeszcze raz z Managera Paczek.', 'error')
+        return redirect(url_for('orders.settings') + '#tab-shipping-requests')
+
+    Settings.set_value('inpost_geowidget_token', token, updated_by=current_user.id, type='string',
+                       description='Publiczny klucz mapy paczkomatów InPost (Geowidget v5)')
+    log_activity(user=current_user, action='settings_updated', entity_type='settings',
+                 new_value={'inpost_geowidget_token': 'ustawiony' if token else 'usunięty'})
+    flash('Mapa paczkomatów włączona.' if token else 'Mapa paczkomatów wyłączona.', 'success')
+    return redirect(url_for('orders.settings') + '#tab-shipping-requests')
 
 
 # ============================================

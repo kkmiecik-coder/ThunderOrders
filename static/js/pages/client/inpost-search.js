@@ -136,7 +136,49 @@
             .then(function () { btn.disabled = false; });
     }
 
+    // --- Mapa InPost (strona w ramce; wybrany punkt przychodzi przez postMessage) ---
+    function closeMap() {
+        var box = el('inpostMapBox');
+        if (!box) return;
+        box.hidden = true;
+        var frame = box.querySelector('iframe');
+        if (frame) frame.remove();
+        var btn = el('inpostMapBtn');
+        if (btn) btn.hidden = false;
+    }
+
+    function openMap() {
+        var box = el('inpostMapBox');
+        var btn = el('inpostMapBtn');
+        if (!box || !btn) return;
+        if (!box.querySelector('iframe')) {
+            var frame = document.createElement('iframe');
+            frame.src = btn.dataset.mapUrl;
+            frame.title = 'Mapa paczkomatów InPost';
+            frame.className = 'inpost-map-frame';
+            frame.setAttribute('loading', 'lazy');
+            box.appendChild(frame);
+        }
+        box.hidden = false;
+        btn.hidden = true;
+    }
+
+    window.addEventListener('message', function (e) {
+        if (e.origin !== window.location.origin) return;
+        var data = e.data || {};
+        if (data.type !== 'thunder-inpost-point' || !data.point || !data.point.code) return;
+        var p = data.point;
+        choose({
+            code: String(p.code).toUpperCase(),
+            address: String(p.address || ''),
+            post_code: String(p.post_code || ''),
+            city: String(p.city || '')
+        }, null);
+        closeMap();
+    });
+
     function reset() {
+        closeMap();
         lastQuery = null;
         var input = el('inpostSearchInput');
         if (input) input.value = '';
@@ -149,6 +191,10 @@
         var btn = el('inpostSearchBtn');
         if (!input || !btn) return;
         btn.addEventListener('click', search);
+        var mapBtn = el('inpostMapBtn');
+        if (mapBtn) mapBtn.addEventListener('click', openMap);
+        var mapClose = el('inpostMapClose');
+        if (mapClose) mapClose.addEventListener('click', closeMap);
         input.addEventListener('keydown', function (e) {
             if (e.key === 'Enter') {
                 e.preventDefault();

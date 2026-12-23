@@ -299,6 +299,31 @@
 
             <!-- Tab: Zlecenia wysyłki -->
             <div class="tab-panel" id="tab-shipping-requests">
+                <!-- Mapa paczkomatów InPost (Geowidget v5) -->
+                <div class="settings-card">
+                    <div class="card-header">
+                        <h3>Mapa paczkomatów InPost</h3>
+                    </div>
+
+                    <p class="section-description">
+                        Klucz z Managera Paczek InPost (Moje konto → API → Geowidget). Po zapisaniu klientki zobaczą
+                        przycisk „Pokaż mapę” przy dodawaniu paczkomatu. Puste pole = mapa wyłączona (zostaje wyszukiwarka).
+                    </p>
+
+                    <form method="POST" action="{{ url_for('orders.update_inpost_map_settings') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <div class="form-group">
+                            <label for="inpostGeowidgetToken" class="form-label">Klucz mapy (token Geowidget)</label>
+                            <textarea id="inpostGeowidgetToken" name="token" class="form-control" rows="3"
+                                      spellcheck="false" autocomplete="off"
+                                      placeholder="Wklej klucz z Managera Paczek">{{ inpost_geowidget_token }}</textarea>
+                        </div>
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary btn-sm">Zapisz klucz</button>
+                        </div>
+                    </form>
+                </div>
+
                 <!-- Default Status for New Shipping Requests Section -->
                 <div class="settings-card">
                     <div class="card-header">

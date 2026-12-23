@@ -7226,3 +7226,63 @@ html.pet-rig-rm .pets-window { transition: none; animation: none; }
   background: #4a3512;
   color: #fde68a;
 }
+
+/* Mapa paczkomatów InPost w formularzu adresu (ramka z /client/shipping/mapa-paczkomatow) */
+.inpost-map-btn {
+  margin-top: 10px;
+  width: 100%;
+  min-height: 44px;
+}
+
+.inpost-map-box {
+  margin-top: 10px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid #e5e7eb;
+  background: #ffffff;
+}
+
+.inpost-map-box[hidden] {
+  display: none;
+}
+
+.inpost-map-box-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  font-size: 13px;
+  color: #374151;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.inpost-map-close {
+  width: 44px;
+  height: 44px;
+  border: none;
+  background: transparent;
+  font-size: 24px;
+  line-height: 1;
+  color: inherit;
+  cursor: pointer;
+}
+
+.inpost-map-frame {
+  display: block;
+  width: 100%;
+  height: 60vh;
+  min-height: 380px;
+  max-height: 560px;
+  border: 0;
+}
+
+[data-theme="dark"] .inpost-map-box {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: #1f1b2e;
+}
+
+[data-theme="dark"] .inpost-map-box-header {
+  color: rgba(255, 255, 255, 0.8);
+  border-bottom-color: rgba(255, 255, 255, 0.12);
+}

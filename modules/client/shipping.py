@@ -32,8 +32,26 @@ def shipping_addresses():
     return render_template(
         'client/shipping/addresses.html',
         title='Adresy dostawy',
-        addresses=addresses
+        addresses=addresses,
+        inpost_map_enabled=bool(_inpost_geowidget_token()),
     )
+
+
+def _inpost_geowidget_token():
+    """Publiczny klucz mapy InPost (Manager Paczek → Moje konto → API → Geowidget)."""
+    from modules.auth.models import Settings
+    return (Settings.get_value('inpost_geowidget_token', '') or '').strip()
+
+
+@client_bp.route('/shipping/mapa-paczkomatow')
+@login_required
+def shipping_paczkomaty_mapa():
+    """Mapa paczkomatów InPost — otwierana w ramce formularza adresu."""
+    from flask import abort
+    token = _inpost_geowidget_token()
+    if not token:
+        abort(404)
+    return render_template('client/shipping/inpost_map.html', token=token)
 
 
 @client_bp.route('/shipping/paczkomaty')
