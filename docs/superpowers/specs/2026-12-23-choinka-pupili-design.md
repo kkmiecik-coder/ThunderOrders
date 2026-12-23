@@ -33,3 +33,10 @@ na niej bombkę i choinka z dnia na dzień robi się pełniejsza. Powód, żeby 
 
 ## Zostawione budowniczemu
 Dokładny kształt choinki i miejsca bombek, paleta bombek, treść dymków (krótko, po polsku).
+
+## Dodatek: czapki mikołajowe (zaakceptowane przez Karolinę 23.12)
+- W tym samym sezonie (1.12–6.01, czas polski) każdy pupil nosi czerwoną czapkę z białym otokiem
+  i pomponem, lekko przekrzywioną, w warstwie `rig-accessories` głowy (rusza się z głową).
+- Wszędzie, gdzie rysuje się żywy pupil (`PetRig.mount`): towarzysz, widget dashboardu, domek, szpital.
+- Bez czapki: Ogród wspomnień (`PetRig.mountMemorial`).
+- Kolory pupili bez zmian. Bez kliknięć — sama się pojawia i znika.
