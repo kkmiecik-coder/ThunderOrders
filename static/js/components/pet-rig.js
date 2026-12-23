@@ -332,6 +332,13 @@
         '<ellipse class="f-b o bed-paw" cx="80" cy="153" rx="8" ry="5.6"/><ellipse class="f-b o bed-paw" cx="120" cy="153" rx="8" ry="5.6"/>' +
         '<circle class="bed-wheel" cx="32" cy="196" r="4"/><circle class="bed-wheel" cx="168" cy="196" r="4"/>');
 
+    // Czapka mikołajowa (głowa: elipsa cx100 cy88 rx51 ry44 — czubek y≈44), lekko przekrzywiona w prawo
+    var SANTA_HAT = '<g class="rig-santa" transform="rotate(-8 100 50)">' +
+        '<path class="santa-cap" d="M62 52C66 22 92 8 118 10c16 1 28 8 34 20-12-4-22-2-28 4 10 4 16 10 16 18z"/>' +
+        '<rect class="santa-brim" x="56" y="44" width="88" height="15" rx="7.5"/>' +
+        '<circle class="santa-pom" cx="153" cy="31" r="8"/>' +
+        '</g>';
+
     function buildFigure(sp) {
         var P = sp.parts || {};
         var mouth = P.mouth || DEF.mouth;
@@ -410,6 +417,12 @@
                 '<g class="rig-stars"></g>' + g('rig-status', STATUS) + '</svg>';
             applyPalette(el, sp);
             rig.setStars(o.stars);
+            // Święta (PetXmas: 1.12–6.01, czas polski): czapka mikołajowa na głowie — tylko żywe pupile
+            // (mountMemorial jej nie dostaje). Warstwa .rig-accessories jedzie razem z głową.
+            if (window.PetXmas && window.PetXmas.inSeason(new Date())) {
+                var acc = el.querySelector('.rig-accessories');
+                if (acc) acc.innerHTML = SANTA_HAT;
+            }
         }
 
         function setClasses() {
