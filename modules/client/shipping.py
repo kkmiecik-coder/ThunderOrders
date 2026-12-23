@@ -5,7 +5,7 @@ Endpointy zarządzania adresami dostawy i zleceniami wysyłki
 
 from flask import render_template, request, jsonify, current_app
 from flask_login import login_required, current_user
-from extensions import db
+from extensions import db, limiter
 from modules.client import client_bp
 from modules.auth.models import ShippingAddress
 from modules.client.shipping_service import (
@@ -34,6 +34,22 @@ def shipping_addresses():
         title='Adresy dostawy',
         addresses=addresses
     )
+
+
+@client_bp.route('/shipping/paczkomaty')
+@login_required
+@limiter.limit("30 per minute", key_func=lambda: str(current_user.id) if current_user.is_authenticated else request.remote_addr)
+def shipping_paczkomaty_search():
+    """Wyszukiwarka paczkomatów InPost (AJAX): ?q=miasto | kod pocztowy | kod paczkomatu."""
+    from modules.client.inpost_points import parse_query, search_points
+    q = request.args.get('q', '')
+    if parse_query(q) is None:
+        return jsonify({'success': False,
+                        'message': 'Wpisz miasto, kod pocztowy (np. 41-922) albo kod paczkomatu.'}), 400
+    wynik = search_points(q)
+    if wynik['error']:
+        return jsonify({'success': False, 'message': wynik['error']}), 502
+    return jsonify({'success': True, 'items': wynik['items'], 'too_many': wynik['too_many']})
 
 
 @client_bp.route('/shipping/addresses/add', methods=['POST'])

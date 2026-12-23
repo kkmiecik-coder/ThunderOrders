@@ -217,6 +217,20 @@
                         </a>
                     </div>
 
+                    <!-- Wyszukiwarka paczkomatów (nasz serwer pyta API InPost) -->
+                    <div class="inpost-search">
+                        <label for="inpostSearchInput" class="form-label">Znajdź paczkomat</label>
+                        <div class="inpost-search-row">
+                            <input type="search" id="inpostSearchInput" class="form-control"
+                                   placeholder="Miasto, kod pocztowy lub kod paczkomatu"
+                                   autocomplete="off" enterkeyhint="search" maxlength="60">
+                            <button type="button" class="btn btn-primary" id="inpostSearchBtn">Szukaj</button>
+                        </div>
+                        <span class="form-hint">np. Radzionków, 41-922 albo RDZ01M — kliknij paczkomat, a pola poniżej wypełnią się same</span>
+                        <div id="inpostSearchStatus" class="inpost-search-status" aria-live="polite"></div>
+                        <ul id="inpostSearchResults" class="inpost-search-results"></ul>
+                    </div>
+
                     <div class="form-group">
                         <label for="inpost_address_name" class="form-label">Nazwa adresu</label>
                         <input type="text" id="inpost_address_name" name="address_name" class="form-control" placeholder="np. Paczkomat przy pracy">
@@ -441,4 +455,6 @@
 
 {% block extra_js %}
 <script src="{{ url_for('static', filename='js/pages/client/shipping-addresses.js') }}"></script>
+<script>window.INPOST_SEARCH_URL = "{{ url_for('client.shipping_paczkomaty_search') }}";</script>
+<script src="{{ url_for('static', filename='js/pages/client/inpost-search.js') }}"></script>
 {% endblock %}
