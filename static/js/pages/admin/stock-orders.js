@@ -1720,7 +1720,7 @@ function _changeOrderStatus(tab, orderId, newStatus) {
                     }
                 }
 
-                row.dataset.statusChanged = Math.floor(now.getTime() / 1000);
+                row.dataset.statusChanged = Math.floor(Date.now() / 1000);
             }
 
             if (typeof window.showToast === 'function') {
