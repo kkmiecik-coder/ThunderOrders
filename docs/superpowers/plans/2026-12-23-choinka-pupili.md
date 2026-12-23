@@ -46,3 +46,9 @@
 - [ ] Stuk w puste miejsce: wybierz pupila w pokoju (nie śpi, nie chory/krytyczny, nie na kanapie; najbliższy choince) → bombka nad jego głową (`.pet-room__carry` w `entry.el`) → `place(...run)` pod choinkę → `place(...hop)` → bombka na miejscu, pupil wraca do spaceru.
 - [ ] Brak pupila / reduced motion / noc → bombka od razu. Podczas niesienia przyciski choinki zablokowane (max ~3 s, z bezpiecznikiem czasowym).
 - [ ] Zmiana koloru wiszącej bombki i gwiazda — od razu.
+
+### Task 4: Czapki mikołajowe (dodatek do spec)
+**Files:** Modify `static/js/components/pet-rig.js`, `static/css/components/pet-rig.css`, `templates/components/pet_companion.html` (`xmas-tree.js` przed `pet-rig.js`), `static/js/pet/xmas-tree.js` (guard idempotencji); Test: `tests/test_choinka_pupili.py`
+- [ ] Test: include towarzysza ładuje `js/pet/xmas-tree.js` przed `pet-rig.js`; node: `PetXmas` ładowany dwa razy nie gubi stanu w pamięci.
+- [ ] `render()` w `mount`: w sezonie (`window.PetXmas.inSeason(new Date())`) wstawia SVG czapki do `.rig-accessories` (głowa: elipsa cx100 cy88 rx51 ry44, czubek ≈ y44); `mountMemorial` bez czapki.
+- [ ] CSS czapki (jasny i ciemny motyw identycznie — czapka ma własne kolory), podgląd kilku gatunków w szerokim i wąskim pokoju.

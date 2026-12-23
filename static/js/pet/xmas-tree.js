@@ -10,6 +10,9 @@
 (function (root) {
     'use strict';
 
+    // Plik ładuje include towarzysza (czapki) i strona pupili (choinka) — drugi raz nic nie nadpisuje
+    if (root && root.PetXmas) return;
+
     var SLOTS = 12;
     var COLORS = ['czerwona', 'złota', 'fioletowa', 'niebieska', 'srebrna', 'różowa'];
     var PL_PARTS = typeof Intl !== 'undefined' ? new Intl.DateTimeFormat('en-CA', {

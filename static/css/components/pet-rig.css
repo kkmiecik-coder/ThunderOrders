@@ -1197,3 +1197,8 @@
     78% { transform: translate(150px, 110px) rotate(-6deg); opacity: 1; }
     88%, 100% { transform: translate(180px, 150px) rotate(0); opacity: 0; }
 }
+
+/* Czapka mikołajowa (sezon 1.12–6.01, pet-rig.js SANTA_HAT) — własne kolory, takie same w obu motywach */
+.rig-santa .santa-cap { fill: #d62839; stroke: #9f1d2c; stroke-width: 1.6; stroke-linejoin: round; }
+.rig-santa .santa-brim { fill: #ffffff; stroke: #d9dde3; stroke-width: 1.4; }
+.rig-santa .santa-pom { fill: #ffffff; stroke: #d9dde3; stroke-width: 1.4; }

@@ -50,3 +50,16 @@ def test_zapis_odczyt_i_brudne_dane(wynik):
 def test_strona_pupili_laduje_logike_przed_pokojem():
     html = (ROOT / 'templates' / 'client' / 'pets' / 'home.html').read_text()
     assert html.index('js/pet/xmas-tree.js') < html.index('js/pet/world/room.js')
+
+
+def test_towarzysz_laduje_logike_swiat_przed_rigiem():
+    """Czapki mikołajowe rysuje pet-rig.js — potrzebuje PetXmas na każdej stronie z pupilem."""
+    html = (ROOT / 'templates' / 'components' / 'pet_companion.html').read_text()
+    assert html.index('js/pet/xmas-tree.js') < html.index('js/components/pet-rig.js')
+
+
+def test_czapka_tylko_dla_zywych_pupili():
+    rig = (ROOT / 'static' / 'js' / 'components' / 'pet-rig.js').read_text()
+    memorial = rig[rig.index('function mountMemorial'):]
+    assert 'SANTA_HAT' in rig[:rig.index('function mountMemorial')]
+    assert 'SANTA_HAT' not in memorial
