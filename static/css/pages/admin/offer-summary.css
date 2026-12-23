@@ -139,6 +139,69 @@
     color: var(--text-primary);
 }
 
+/* Przełącznik „Same POB-y” w pasku meta (tylko exclusive, admin) */
+.pob-only-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    margin: -10px 0;
+    cursor: pointer;
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+    color: #1f2937;
+}
+
+.pob-only-switch input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+}
+
+.pob-only-switch-track {
+    position: relative;
+    width: 38px;
+    height: 22px;
+    border-radius: 999px;
+    background: #d1d5db;
+    transition: background 0.2s;
+    flex-shrink: 0;
+}
+
+.pob-only-switch-track::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #ffffff;
+    transition: transform 0.2s;
+}
+
+.pob-only-switch input:checked + .pob-only-switch-track {
+    background: #d97706;
+}
+
+.pob-only-switch input:checked + .pob-only-switch-track::after {
+    transform: translateX(16px);
+}
+
+.pob-only-switch input:focus-visible + .pob-only-switch-track {
+    outline: 2px solid #d97706;
+    outline-offset: 2px;
+}
+
+.pob-only-switch input:disabled + .pob-only-switch-track {
+    opacity: 0.6;
+}
+
+[data-theme="dark"] .pob-only-switch { color: #ffffff; }
+[data-theme="dark"] .pob-only-switch-track { background: rgba(255, 255, 255, 0.2); }
+[data-theme="dark"] .pob-only-switch input:checked + .pob-only-switch-track { background: #f59e0b; }
+
 /* ==========================================
    3. TAB NAVIGATION
    ========================================== */

@@ -2165,6 +2165,31 @@ def offers_cancel_orders(page_id):
 # Przeliczanie gratisów wstecz
 # ============================================
 
+@admin_bp.route('/offers/<int:page_id>/pob-only', methods=['POST'])
+@login_required
+@admin_required
+def offers_set_pob_only(page_id):
+    """Przełącznik „Sprzedaż samych POB-ów” z podsumowania strony.
+
+    Zamknięte strony nie mają przycisku „Edytuj”, a oznaczenie trzeba czasem
+    ustawić już po sprzedaży (paczki jeszcze nie wyszły). Zmienia tylko tę flagę.
+    """
+    page = OfferPage.query.get_or_404(page_id)
+    if page.page_type != 'exclusive':
+        return jsonify({'success': False,
+                        'error': '„Same POB-y” dotyczą tylko stron exclusive.'}), 400
+
+    data = request.get_json(silent=True) or {}
+    page.pob_only = bool(data.get('pob_only'))
+    db.session.commit()
+    return jsonify({
+        'success': True,
+        'pob_only': page.pob_only,
+        'message': ('Oznaczono jako sprzedaż samych POB-ów' if page.pob_only
+                    else 'Wyłączono „same POB-y”'),
+    })
+
+
 @admin_bp.route('/offers/<int:page_id>/bonuses/recalc', methods=['GET', 'POST'])
 @login_required
 @admin_required

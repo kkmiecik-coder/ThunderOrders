@@ -54,3 +54,64 @@ def test_kratka_w_edycji_tylko_dla_exclusive(db, client, login, make_user):
 
     assert 'id="pobOnlyToggle"' in client.get(f'/admin/offers/{exc.id}/edit').get_data(as_text=True)
     assert 'id="pobOnlyToggle"' not in client.get(f'/admin/offers/{pre.id}/edit').get_data(as_text=True)
+
+
+# --- Przełącznik na podsumowaniu (zamknięte strony nie mają przycisku „Edytuj”) ---
+
+def _zamknieta(db, make_user, page_type='exclusive'):
+    strona = _strona(db, make_user, page_type=page_type)
+    strona.status = 'ended'
+    strona.is_fully_closed = True
+    db.session.commit()
+    return strona
+
+
+def test_przelacznik_na_podsumowaniu_exclusive(db, client, login, make_user):
+    strona = _zamknieta(db, make_user)
+    login(make_user(role='admin', email='admin-pob-sum@example.com', profile_completed=True))
+
+    html = client.get(f'/admin/offers/{strona.id}/summary').get_data(as_text=True)
+    assert 'id="pobOnlySummaryToggle"' in html
+
+
+def test_brak_przelacznika_na_podsumowaniu_preorderu(db, client, login, make_user):
+    strona = _zamknieta(db, make_user, page_type='preorder')
+    login(make_user(role='admin', email='admin-pob-sum2@example.com', profile_completed=True))
+
+    html = client.get(f'/admin/offers/{strona.id}/summary').get_data(as_text=True)
+    assert 'id="pobOnlySummaryToggle"' not in html
+
+
+def test_endpoint_ustawia_same_poby_na_zamknietej_stronie(db, client, login, make_user):
+    strona = _zamknieta(db, make_user)
+    login(make_user(role='admin', email='admin-pob-end@example.com', profile_completed=True))
+
+    odp = client.post(f'/admin/offers/{strona.id}/pob-only', json={'pob_only': True})
+    assert odp.status_code == 200, odp.get_json()
+    assert odp.get_json()['pob_only'] is True
+    db.session.refresh(strona)
+    assert strona.pob_only is True
+
+    client.post(f'/admin/offers/{strona.id}/pob-only', json={'pob_only': False})
+    db.session.refresh(strona)
+    assert strona.pob_only is False
+
+
+def test_endpoint_odrzuca_preorder(db, client, login, make_user):
+    strona = _zamknieta(db, make_user, page_type='preorder')
+    login(make_user(role='admin', email='admin-pob-end2@example.com', profile_completed=True))
+
+    odp = client.post(f'/admin/offers/{strona.id}/pob-only', json={'pob_only': True})
+    assert odp.status_code == 400
+    db.session.refresh(strona)
+    assert strona.pob_only is False
+
+
+def test_endpoint_tylko_dla_admina(db, client, login, make_user):
+    strona = _zamknieta(db, make_user)
+    login(make_user(role='mod', email='mod-pob@example.com', profile_completed=True))
+
+    odp = client.post(f'/admin/offers/{strona.id}/pob-only', json={'pob_only': True})
+    assert odp.status_code in (302, 403)
+    db.session.refresh(strona)
+    assert strona.pob_only is False
