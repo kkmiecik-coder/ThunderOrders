@@ -206,6 +206,25 @@
                         </div>
                     </div>
 
+                    {% if page.page_type == 'exclusive' %}
+                    <!-- Sprzedaż samych POB-ów (sama karta, bez albumu i incl) -->
+                    <div class="setting-box">
+                        <div class="setting-box-header">
+                            <span class="setting-box-title">Sprzedaż samych POB-ów</span>
+                            <span class="setting-info">ⓘ<span class="setting-tooltip">Klientki dostają samą kartę — bez albumu i bez incl. Przy zbieraniu paczek pokaże się „SAM POB” zamiast „CAŁY ALBUM”, a w oknie wysyłki nie będzie pól „samo incl”.</span></span>
+                        </div>
+                        <div class="payment-stages-toggle">
+                            <span class="toggle-label-side {% if not page.pob_only %}active{% endif %}" id="labelPobOnlyOff">Nie</span>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="pobOnlyToggle"
+                                       {% if page.pob_only %}checked{% endif %}>
+                                <span class="toggle-slider"></span>
+                            </label>
+                            <span class="toggle-label-side {% if page.pob_only %}active{% endif %}" id="labelPobOnlyOn">Tak</span>
+                        </div>
+                    </div>
+                    {% endif %}
+
                     <!-- 3. Typ realizacji zamówień -->
                     <div class="setting-box">
                         <div class="setting-box-header">

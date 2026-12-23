@@ -2695,3 +2695,14 @@
     background: #3c2a63;
     color: #ddd6fe;
 }
+
+/* „SAM POB ×N” — strona z samymi POB-ami (sama karta, bez albumu i incl). */
+.wms-ai-badge--pob {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+[data-theme="dark"] .wms-ai-badge--pob {
+    background: #4a3512;
+    color: #fde68a;
+}

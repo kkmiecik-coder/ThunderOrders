@@ -4209,7 +4209,9 @@ def get_proxy_orders_details():
                         # Samo incl ma sens tylko przy dropach exclusive (album da się
                         # rozdzielić). Preordery to np. pluszaki — okno pokazuje ich
                         # klientów, ale bez pól „samo incl”.
-                        'incl_mozliwe': zam.order_type != 'pre_order',
+                        # Strona „sprzedaż samych POB-ów”: sama karta — ani albumu, ani incl.
+                        'incl_mozliwe': zam.order_type != 'pre_order' and not _ze_samych_pobow(zam),
+                        'sam_pob': _ze_samych_pobow(zam),
                     })
                 offsety[pid] = offset + (item.quantity or 0)
 
@@ -4239,6 +4241,12 @@ def get_proxy_orders_details():
 
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
+
+
+def _ze_samych_pobow(order):
+    """Zamówienie ze strony exclusive oznaczonej „sprzedaż samych POB-ów”."""
+    strona = order.offer_page if order else None
+    return bool(strona and strona.pob_only)
 
 
 def _client_item_qty(item):
@@ -4840,6 +4848,13 @@ def create_poland_order():
                             'success': False,
                             'error': (f'Zamówienie {zam_klienta.order_number} to preorder — '
                                       '„samo incl" dotyczy tylko dropów exclusive.')
+                        }), 400
+                    if zam_klienta and _ze_samych_pobow(zam_klienta):
+                        db.session.rollback()
+                        return jsonify({
+                            'success': False,
+                            'error': (f'Zamówienie {zam_klienta.order_number} jest ze sprzedaży '
+                                      'samych POB-ów — tam nie ma albumu ani „samo incl".')
                         }), 400
 
                 # incl_w_partii: ile z incl_klienta (pełnej wartości CAŁEGO zamówienia)

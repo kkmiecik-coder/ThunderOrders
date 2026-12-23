@@ -281,7 +281,9 @@ function renderPolandModal(orders) {
                     // Preorder nie ma samo incl — wymuszamy 0, żeby żadne liczenie
                     // album/incl w oknie go nie złapało, a serwer dostał 0.
                     incl_mozliwe: c.incl_mozliwe !== false,
-                    incl_only_quantity: c.incl_mozliwe === false ? 0 : (c.incl_only_quantity || 0)
+                    incl_only_quantity: c.incl_mozliwe === false ? 0 : (c.incl_only_quantity || 0),
+                    // Strona „sprzedaż samych POB-ów” — też bez samo incl (sama karta).
+                    sam_pob: c.sam_pob === true
                 }))
             });
 
@@ -317,7 +319,10 @@ function renderPolandModal(orders) {
                     html += `<span class="poland-incl-client-order">${escapeHtml(k.order_number)}</span>`;
                     html += `<span class="poland-incl-client-qty">${k.quantity} szt</span>`;
                     if (!k.incl_mozliwe) {
-                        // Preorder: sam podgląd, kto dostanie sztuki z tej partii.
+                        // Preorder / same POB-y: sam podgląd, kto dostanie sztuki z tej partii.
+                        if (k.sam_pob) {
+                            html += `<span class="poland-incl-pob">sam POB</span>`;
+                        }
                         html += `</div>`;
                         return;
                     }

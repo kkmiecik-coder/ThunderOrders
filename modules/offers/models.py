@@ -84,6 +84,11 @@ class OfferPage(db.Model):
     # Czy pokazywać podgląd oferty (read-only) na stronie countdown
     preview_enabled = db.Column(db.Boolean, default=True, nullable=False)
 
+    # Sprzedaż samych POB-ów (sama karta, bez albumu i bez incl) — tylko exclusive.
+    # Zamówienia z takiej strony mają plakietkę „SAM POB” zamiast „CAŁY ALBUM / SAMO INCL”,
+    # a okno „Zamówienie do Polski” nie pokazuje dla nich pól „samo incl”.
+    pob_only = db.Column(db.Boolean, default=False, nullable=False, server_default=db.text('0'))
+
     # Prywatność strony (kontrola odbiorców) - ortogonalna do status
     is_private = db.Column(db.Boolean, default=False, nullable=False)
 

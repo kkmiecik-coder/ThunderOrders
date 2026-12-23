@@ -7052,3 +7052,21 @@ html.pet-rig-rm .pets-window { transition: none; animation: none; }
 [data-theme="dark"] .bonus-recalc-what {
   color: #f093fb;
 }
+
+/* Okno „Zamówienie do Polski”: oznaczenie klientki ze sprzedaży samych POB-ów
+   (sama karta — bez pola „samo incl”). */
+.poland-incl-pob {
+  display: inline-block;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.6;
+  background: #fef3c7;
+  color: #92400e;
+}
+
+[data-theme="dark"] .poland-incl-pob {
+  background: #4a3512;
+  color: #fde68a;
+}

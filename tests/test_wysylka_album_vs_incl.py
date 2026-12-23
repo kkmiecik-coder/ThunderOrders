@@ -347,6 +347,7 @@ def test_endpoint_szczegolow_zwraca_klientow(db, client, login, make_user, make_
         'order_total_quantity': 2,
         'incl_only_quantity': 1,
         'incl_mozliwe': True,
+        'sam_pob': False,
     }]
 
 
@@ -1324,3 +1325,102 @@ def test_preorder_z_zerowym_incl_tworzy_partie_jak_dotad(db, client, login, make
 
     assert odp.status_code == 200, odp.get_json()
     assert db.session.get(Order, pre.id).proxy_shipping_cost == Decimal('28.76')
+
+
+# --- Strona „sprzedaż samych POB-ów” ------------------------------------------
+
+def _zamowienie_z_pobow(db, make_user, make_order, produkt, created_at):
+    from modules.offers.models import OfferPage
+    from modules.orders.models import OrderItem
+
+    autor = make_user(role='admin')
+    strona = OfferPage(name='Drop POB', token=OfferPage.generate_token(),
+                       status='active', created_by=autor.id, pob_only=True)
+    db.session.add(strona)
+    db.session.commit()
+    zam = make_order(make_user(), offer_page_id=strona.id, order_type='exclusive',
+                     created_at=created_at)
+    db.session.add(OrderItem(order_id=zam.id, product_id=produkt.id, quantity=1,
+                             price=Decimal('30'), total=Decimal('30')))
+    db.session.commit()
+    return zam
+
+
+def test_endpoint_sam_pob_bez_pol_incl(db, client, login, make_user, make_order, make_product):
+    """Przy samych POB-ach nie ma albumu ani incl — okno partii pokazuje klientkę
+    z oznaczeniem „sam POB”, bez pola „samo incl”."""
+    produkt = make_product()
+    baza = datetime(2026, 8, 1, 10, 0, tzinfo=timezone.utc)
+    zam = _zamowienie_z_pobow(db, make_user, make_order, produkt, baza - timedelta(days=2))
+    proxy, _ = _proxy_z_pozycja(db, produkt.id, qty=1, numer='PRX/T80')
+
+    login(make_user(role='admin'))
+    odp = client.post('/admin/products/api/get-proxy-orders-details',
+                      json={'proxy_order_ids': [proxy.id]})
+
+    assert odp.status_code == 200
+    klient = odp.get_json()['orders'][0]['items'][0]['clients'][0]
+    assert klient['order_id'] == zam.id
+    assert klient['incl_mozliwe'] is False
+    assert klient['sam_pob'] is True
+
+
+def test_odrzuca_samo_incl_dla_samych_pobow(db, client, login, make_user, make_order,
+                                            make_product):
+    from modules.orders.models import OrderItem
+    from modules.products.models import PolandOrder
+
+    produkt = make_product()
+    baza = datetime(2026, 8, 1, 10, 0, tzinfo=timezone.utc)
+    zam = _zamowienie_z_pobow(db, make_user, make_order, produkt, baza - timedelta(days=2))
+    proxy, poz = _proxy_z_pozycja(db, produkt.id, qty=1, numer='PRX/T81')
+
+    login(make_user(role='admin'))
+    odp = client.post('/admin/products/api/create-poland-order', json={
+        'proxy_order_ids': [proxy.id],
+        'shipping_cost_total': 12,
+        'tracking_number': 'KB88900-RS81',
+        'payment_deadline': (baza + timedelta(days=7)).strftime('%Y-%m-%dT%H:%M'),
+        'note': '',
+        'items': [{
+            'proxy_order_item_id': poz.id,
+            'shipping_cost': 12,
+            'album_rate': 45,
+            'incl_rate': 12,
+            'clients': [{'order_id': zam.id, 'incl_only_quantity': 1}],
+        }],
+    })
+
+    assert odp.status_code == 400
+    assert 'pob' in odp.get_json()['error'].lower()
+    assert PolandOrder.query.count() == 0
+    assert OrderItem.query.filter_by(order_id=zam.id).one().incl_only_quantity == 0
+
+
+def test_same_poby_wysylka_po_rowno_na_sztuke(db, client, login, make_user, make_order,
+                                              make_product):
+    """Okno wysyła klientki z samych POB-ów z incl = 0 — partia powstaje, koszt
+    wysyłki dzieli się po równo na sztuki."""
+    from modules.orders.models import Order
+
+    produkt = make_product()
+    baza = datetime(2026, 8, 1, 10, 0, tzinfo=timezone.utc)
+    zam = _zamowienie_z_pobow(db, make_user, make_order, produkt, baza - timedelta(days=2))
+    proxy, poz = _proxy_z_pozycja(db, produkt.id, qty=1, numer='PRX/T82')
+
+    login(make_user(role='admin'))
+    odp = client.post('/admin/products/api/create-poland-order', json={
+        'proxy_order_ids': [proxy.id],
+        'shipping_cost_total': 6.5,
+        'tracking_number': 'KB88900-RS82',
+        'payment_deadline': (baza + timedelta(days=7)).strftime('%Y-%m-%dT%H:%M'),
+        'note': '',
+        'items': [{
+            'proxy_order_item_id': poz.id,
+            'shipping_cost': 6.5,
+            'clients': [{'order_id': zam.id, 'incl_only_quantity': 0}],
+        }],
+    })
+
+    assert odp.status_code == 200, odp.get_json()
+    assert db.session.get(Order, zam.id).proxy_shipping_cost == Decimal('6.50')

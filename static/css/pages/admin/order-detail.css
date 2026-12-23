@@ -4583,6 +4583,17 @@ code {
     color: #ddd6fe;
 }
 
+/* Plakietka „SAM POB" — strona z samymi POB-ami (sama karta, bez albumu i incl) */
+.size-badge--pob {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+[data-theme="dark"] .size-badge--pob {
+    background: #4a3512;
+    color: #fde68a;
+}
+
 .product-badge {
     display: inline-flex;
     align-items: center;

@@ -1360,14 +1360,35 @@ class OrderItem(db.Model):
         `incl_only_quantity` dotyczy całego zamówienia klienta dla produktu
         i może przekraczać ilość tej pozycji — przycinamy do `quantity`.
         """
-        if (not self.order or self.order.order_type != 'exclusive'
-                or not self.product_id or self.is_custom or self.is_bonus):
+        if not self._podzial_dotyczy_pozycji() or self._ze_strony_samych_pobow():
             return None
         ilosc = self.quantity or 0
         if ilosc <= 0:
             return None
         incl = min(max(self.incl_only_quantity or 0, 0), ilosc)
         return (ilosc - incl, incl)
+
+    @property
+    def pob_only_quantity(self):
+        """Ile sztuk to „SAM POB” (sama karta, bez albumu i incl) — do plakietek w WMS.
+
+        Dotyczy pozycji ze strony exclusive oznaczonej „sprzedaż samych POB-ów”
+        (`OfferPage.pob_only`). `None`, gdy nie dotyczy — wtedy obowiązuje
+        `album_incl_split`.
+        """
+        if not self._podzial_dotyczy_pozycji() or not self._ze_strony_samych_pobow():
+            return None
+        ilosc = self.quantity or 0
+        return ilosc if ilosc > 0 else None
+
+    def _podzial_dotyczy_pozycji(self):
+        """Pozycja exclusive z produktem — nie custom i nie gratis."""
+        return bool(self.order and self.order.order_type == 'exclusive'
+                    and self.product_id and not self.is_custom and not self.is_bonus)
+
+    def _ze_strony_samych_pobow(self):
+        strona = self.order.offer_page if self.order else None
+        return bool(strona and strona.pob_only)
 
     @property
     def product_name(self):

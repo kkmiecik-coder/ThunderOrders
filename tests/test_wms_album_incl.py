@@ -111,3 +111,88 @@ def test_lista_zlecen_wms_pokazuje_plakietki(db, client, login, make_user, make_
 
     assert 'CAŁY ALBUM ×1' in html
     assert 'SAMO INCL ×1' in html
+
+
+# --- Strona „sprzedaż samych POB-ów” ------------------------------------------
+# Przy samych POB-ach klientka dostaje samą kartę — ani albumu, ani incl.
+# Plakietka „CAŁY ALBUM” byłaby wtedy nieprawdą, więc pokazujemy „SAM POB”.
+
+@pytest.fixture
+def zamowienie_z_pobow(db, make_user, make_order):
+    from modules.offers.models import OfferPage
+
+    def _make(pob_only=True):
+        autor = make_user(role='admin')
+        strona = OfferPage(name='Drop POB', token=OfferPage.generate_token(),
+                           status='active', created_by=autor.id, pob_only=pob_only)
+        db.session.add(strona)
+        db.session.commit()
+        return make_order(user=make_user(), order_type='exclusive', offer_page_id=strona.id)
+    return _make
+
+
+def test_strona_z_pobami_bez_podzialu_album_incl(pozycja, zamowienie_z_pobow):
+    item = pozycja(order=zamowienie_z_pobow(), ilosc=2, incl=0)
+    assert item.album_incl_split is None
+    assert item.pob_only_quantity == 2
+
+
+def test_zwykla_strona_exclusive_bez_sam_pob(pozycja, zamowienie_z_pobow):
+    item = pozycja(order=zamowienie_z_pobow(pob_only=False), ilosc=2, incl=0)
+    assert item.album_incl_split == (2, 0)
+    assert item.pob_only_quantity is None
+
+
+@pytest.mark.parametrize('kwargs', [{'is_bonus': True}, {'is_custom': True}])
+def test_sam_pob_nie_dotyczy_gratisu_ani_pozycji_custom(pozycja, zamowienie_z_pobow, kwargs):
+    assert pozycja(order=zamowienie_z_pobow(), **kwargs).pob_only_quantity is None
+
+
+def test_sam_pob_tylko_dla_exclusive(db, pozycja, zamowienie_z_pobow):
+    order = zamowienie_z_pobow()
+    order.order_type = 'pre_order'
+    db.session.commit()
+    assert pozycja(order=order, ilosc=1).pob_only_quantity is None
+
+
+def test_dane_sesji_wms_niosa_sam_pob(db, make_user, pozycja, zamowienie_z_pobow):
+    from modules.orders.wms import _build_session_data
+    from modules.orders.wms_models import WmsSession, WmsSessionOrder
+
+    admin = make_user(role='admin', email='magazyn-pob@example.com')
+    order = zamowienie_z_pobow()
+    pozycja(order=order, ilosc=3)
+    sesja = WmsSession(session_token='tok-pob-1', user_id=admin.id, status='active')
+    db.session.add(sesja)
+    db.session.flush()
+    db.session.add(WmsSessionOrder(session_id=sesja.id, order_id=order.id, sort_order=0))
+    db.session.commit()
+
+    item = _build_session_data(sesja)['orders'][0]['items'][0]
+
+    assert item['pob_quantity'] == 3
+    assert item['album_quantity'] is None
+    assert item['incl_quantity'] is None
+
+
+def test_lista_zlecen_wms_pokazuje_sam_pob(db, client, login, make_user, pozycja,
+                                           zamowienie_z_pobow):
+    from modules.orders.models import ShippingRequest, ShippingRequestOrder
+
+    order = zamowienie_z_pobow()
+    sr = ShippingRequest(
+        request_number=ShippingRequest.generate_request_number(),
+        user_id=order.user_id,
+        status='czeka_na_wycene',
+    )
+    db.session.add(sr)
+    db.session.flush()
+    db.session.add(ShippingRequestOrder(shipping_request_id=sr.id, order_id=order.id))
+    db.session.commit()
+    pozycja(order=order, ilosc=2)
+    login(make_user(role='admin', email='admin-pob@example.com'))
+
+    html = client.get('/admin/orders/wms').get_data(as_text=True)
+
+    assert 'SAM POB ×2' in html
+    assert 'CAŁY ALBUM' not in html

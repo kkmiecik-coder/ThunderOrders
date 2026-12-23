@@ -451,6 +451,10 @@ def offers_save(page_id):
         if 'preview_enabled' in data:
             page.preview_enabled = bool(data['preview_enabled'])
 
+        if 'pob_only' in data:
+            # „Same POB-y” mają sens tylko na exclusive (preordery nie mają albumu/incl).
+            page.pob_only = bool(data['pob_only']) and page.page_type == 'exclusive'
+
         if 'is_private' in data:
             page.is_private = bool(data['is_private'])
 
