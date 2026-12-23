@@ -247,7 +247,47 @@
         '<circle class="pf-paw" cx="17" cy="9.4" r="2.7"/><circle class="pf-paw" cx="23" cy="9.4" r="2.7"/><circle class="pf-paw" cx="27.8" cy="13.6" r="2.7"/>' +
         '</svg>';
 
-    function sceneMarkup(compact) {
+    // --- Choinka (sezon 1.12–6.01, spec 2026-12-23-choinka-pupili-design.md; logika: PetXmas) ---------------
+    // Miejsca bombek (środki w viewBox 0 0 110 140), czubek z gwiazdą i lampki girlandy.
+    var XMAS_SLOTS = [[50, 40], [41, 50], [59, 50], [36, 70], [50, 64], [64, 70], [29, 79], [71, 79],
+        [25, 105], [41, 99], [59, 99], [75, 105]];
+    var XMAS_LIGHTS = [[44, 30], [56, 34], [34, 46], [66, 46], [30, 62], [46, 58], [60, 60], [70, 64],
+        [24, 78], [40, 76], [56, 74], [76, 80], [20, 100], [36, 94], [52, 92], [68, 94], [82, 104]];
+    var XMAS_PICK_MS = 650;          // podskok pupila przy choince, zanim bombka zawiśnie
+    var XMAS_SAFETY_MS = 4500;       // bezpiecznik: bombka wisi najpóźniej po tylu ms, nawet gdy ruch przerwano
+    var XMAS_MSG_MS = 3600;
+
+    function xmasSvg() {
+        var i, out = '<svg class="pet-room__xmas" viewBox="0 0 110 140" aria-hidden="true" focusable="false">' +
+            '<ellipse class="pf-shadow" cx="55" cy="134" rx="42" ry="4.5"/>' +
+            '<rect class="pf-xmas-trunk" x="44" y="113" width="12" height="17" rx="2"/>' +
+            '<path class="pf-xmas-tree-d" d="M50 62 L13 115 H87 Z"/>' +
+            '<path class="pf-xmas-tree" d="M50 36 L21 83 H79 Z"/>' +
+            '<path class="pf-xmas-tree-l" d="M50 13 L29 53 H71 Z"/>' +
+            '<path class="pf-xmas-garland" d="M37 47 Q50 55 64 44 M27 76 Q48 84 74 72 M18 104 Q50 112 84 100"/>';
+        for (i = 0; i < XMAS_LIGHTS.length; i++) {
+            out += '<circle class="pf-xmas-light pf-xmas-light--' + (i % 3) + '" cx="' + XMAS_LIGHTS[i][0] +
+                '" cy="' + XMAS_LIGHTS[i][1] + '" r="1.9"/>';
+        }
+        for (i = 0; i < XMAS_SLOTS.length; i++) {
+            out += '<g class="pf-xmas-slot" data-slot="' + i + '">' +
+                '<circle class="pf-xmas-spot" cx="' + XMAS_SLOTS[i][0] + '" cy="' + XMAS_SLOTS[i][1] + '" r="3.4"/>' +
+                '<circle class="pf-xmas-ball" cx="' + XMAS_SLOTS[i][0] + '" cy="' + XMAS_SLOTS[i][1] + '" r="5.2"/>' +
+                '<circle class="pf-xmas-shine" cx="' + (XMAS_SLOTS[i][0] - 1.8) + '" cy="' + (XMAS_SLOTS[i][1] - 1.9) + '" r="1.4"/>' +
+                '</g>';
+        }
+        out += '<path class="pf-xmas-star" d="M50 2.5l3.1 6.4 7 1-5.1 4.9 1.2 7-6.2-3.3-6.3 3.3 1.2-7-5-4.9 7-1z"/>' +
+            // pudełko z ozdobami
+            '<rect class="pf-xmas-box" x="84" y="118" width="22" height="14" rx="2"/>' +
+            '<rect class="pf-xmas-box-lid" x="82.5" y="114" width="25" height="5" rx="1.5"/>' +
+            '<circle class="pf-xmas-box-ball pf-xmas-c0" cx="90" cy="113" r="3.2"/>' +
+            '<circle class="pf-xmas-box-ball pf-xmas-c1" cx="96.5" cy="112" r="3.2"/>' +
+            '<circle class="pf-xmas-box-ball pf-xmas-c3" cx="102.5" cy="113.4" r="3.2"/>' +
+            '</svg>';
+        return out;
+    }
+
+    function sceneMarkup(compact, xmas) {
         if (compact) {
             // Widget: bez mebli i ozdób (jak przed meblami domku)
             return '<div class="pet-room__scene" aria-hidden="true">' +
@@ -260,7 +300,7 @@
         return '<div class="pet-room__scene" aria-hidden="true">' +
             '<div class="pet-room__wall"></div>' + WINDOW_SVG + PICTURE_SVG + PAW_PICTURE_SVG +
             '<div class="pet-room__floor"></div>' +
-            PLANT_SVG + SHELF_SVG + TOYBOX_SVG + SOFA_SVG + TABLE_SVG +
+            PLANT_SVG + SHELF_SVG + (xmas ? xmasSvg() : '') + TOYBOX_SVG + SOFA_SVG + TABLE_SVG +
             '<div class="pet-room__rug"></div>' +
             BOWLS_SVG + BASKET_SVG + CUSHION_SVG + TOYS_SVG +
             '<div class="pet-room__dark"></div><div class="pet-room__lamplight"></div></div>';
@@ -284,7 +324,9 @@
 
         var el = document.createElement('div');
         el.className = 'pet-room' + (compact ? ' pet-room--compact' : '') + (interactive ? ' is-interactive' : '');
-        el.innerHTML = sceneMarkup(compact);
+        // Choinka: pełny pokój (nie widget) i tylko w sezonie; potrzebuje logiki PetXmas (xmas-tree.js)
+        var xmasOn = !compact && !!window.PetXmas && window.PetXmas.inSeason(new Date());
+        el.innerHTML = sceneMarkup(compact, xmasOn);
         var layer = document.createElement('div');
         layer.className = 'pet-room__pets';
         el.appendChild(layer);
@@ -995,6 +1037,194 @@
             else window.removeEventListener('resize', checkNarrow);
             if (el.parentNode) el.parentNode.removeChild(el);
         };
+
+        // --- choinka: ubieranie (wybór koloru → stuk w choinkę → pupil zanosi bombkę) ------------------------
+        if (xmasOn) setupXmas();
+
+        function setupXmas() {
+            var X = window.PetXmas;
+            var host = document.getElementById('petsApp');
+            var userId = opts.userId || (host && host.getAttribute('data-user-id')) || 'anon';
+            var state = X.load(userId, new Date());
+            var color = 0;
+            var busy = false;
+            var msgTimer = 0;
+            var svg = el.querySelector('.pet-room__xmas');
+
+            var hit = document.createElement('button');
+            hit.type = 'button';
+            hit.className = 'pet-room__xmas-hit';
+            hit.setAttribute('aria-label', 'Powieś bombkę na choince');
+            // Pod warstwą pupili — pupil stojący przed choinką dalej klikalny (warstwa przepuszcza kliki: .has-xmas)
+            el.insertBefore(hit, layer);
+            el.classList.add('has-xmas');
+
+            var msg = document.createElement('span');
+            msg.className = 'pet-room__xmas-msg';
+            msg.hidden = true;
+            msg.setAttribute('role', 'status');
+            el.appendChild(msg);
+
+            var bar = document.createElement('div');
+            bar.className = 'pet-room__xmas-bar';
+            var toggle = document.createElement('button');
+            toggle.type = 'button';
+            toggle.className = 'pet-room__xmas-toggle';
+            toggle.setAttribute('aria-expanded', 'false');
+            var swatch = document.createElement('span');
+            swatch.className = 'pet-room__xmas-swatch';
+            swatch.setAttribute('aria-hidden', 'true');
+            toggle.appendChild(swatch);
+            toggle.appendChild(document.createTextNode('Ubierz choinkę'));
+            var panel = document.createElement('div');
+            panel.className = 'pet-room__xmas-panel';
+            panel.hidden = true;
+            var hint = document.createElement('span');
+            hint.className = 'pet-room__xmas-hint';
+            hint.textContent = 'Wybierz kolor i stuknij choinkę';
+            var colors = document.createElement('div');
+            colors.className = 'pet-room__xmas-colors';
+            X.COLORS.forEach(function (name, i) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'pet-room__xmas-color pf-xmas-c' + i;
+                b.setAttribute('aria-label', 'Bombka ' + name);
+                b.setAttribute('data-color', String(i));
+                colors.appendChild(b);
+            });
+            var reset = document.createElement('button');
+            reset.type = 'button';
+            reset.className = 'pet-room__xmas-reset';
+            reset.textContent = 'Od nowa';
+            panel.appendChild(hint);
+            panel.appendChild(colors);
+            panel.appendChild(reset);
+            bar.appendChild(toggle);
+            bar.appendChild(panel);
+            el.appendChild(bar);
+
+            function setOpen(open) {
+                panel.hidden = !open;
+                toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            }
+
+            function paintColors() {
+                swatch.className = 'pet-room__xmas-swatch pf-xmas-c' + color;
+                colors.querySelectorAll('.pet-room__xmas-color').forEach(function (b) {
+                    b.setAttribute('aria-pressed', b.getAttribute('data-color') === String(color) ? 'true' : 'false');
+                });
+            }
+
+            function render() {
+                for (var i = 0; i < X.SLOTS; i++) {
+                    var g = svg.querySelector('.pf-xmas-slot[data-slot="' + i + '"]');
+                    if (!g) continue;
+                    var v = state.b[i];
+                    g.setAttribute('class', 'pf-xmas-slot' + (v == null ? '' : ' is-hung pf-xmas-c' + v));
+                }
+                svg.classList.toggle('has-star', !!state.star);
+                svg.classList.toggle('is-dressed', X.isDressed(state));
+            }
+
+            function say(text) {
+                msg.textContent = text;
+                msg.hidden = false;
+                clearTimeout(msgTimer);
+                msgTimer = setTimeout(function () { msg.hidden = true; }, XMAS_MSG_MS);
+            }
+
+            function celebrate() {
+                say('Choinka ubrana! 🎄');
+                order.forEach(function (id) {
+                    var e = entries[id];
+                    if (e && e.place === 'wander' && e.rig && typeof e.rig.gesture === 'function') e.rig.gesture('jump');
+                });
+            }
+
+            /** Pupil do noszenia: spacerowicz (nie śpi, nie choruje), nie wybrany, nie na kanapie, najbliżej choinki. */
+            function carrier(treeX) {
+                if (reducedMotion()) return null;
+                var best = null, bestD = Infinity;
+                order.forEach(function (id) {
+                    var e = entries[id];
+                    if (!e || e.place !== 'wander' || e.acting || id === focusedId || e.seat >= 0 || (e.lift || 0) > 0) return;
+                    var d = Math.abs((e.x == null ? 0.5 : e.x) - treeX);
+                    if (d < bestD) { bestD = d; best = e; }
+                });
+                return best;
+            }
+
+            function hang() {
+                if (busy) return;
+                var r = X.hangNext(state, color);
+                if (r.placed === null) { celebrate(); return; }
+                var next = r.state;
+                X.save(userId, new Date(), next);           // zapis od razu — wyjście ze strony nie gubi bombki
+                var treeX = centerX('xmas', 0.3);
+                var e = carrier(treeX);
+                var finished = false;
+                function finish() {
+                    if (finished) return;
+                    finished = true;
+                    clearTimeout(safety);
+                    state = next;
+                    render();
+                    busy = false;
+                    hit.disabled = false;
+                    if (e) {
+                        var c = e.el.querySelector('.pet-room__carry');
+                        if (c) c.remove();
+                        e.acting = false;
+                        scheduleWander(e);
+                    }
+                    if (X.isDressed(state)) celebrate();
+                }
+                if (!e) { state = next; render(); if (X.isDressed(state)) celebrate(); return; }
+                busy = true;
+                hit.disabled = true;
+                var safety = setTimeout(finish, XMAS_SAFETY_MS);
+                e.acting = true;
+                clearTimeout(e.timer);
+                var carry = document.createElement('span');
+                carry.className = 'pet-room__carry' + (r.placed === 'star' ? ' is-star' : ' pf-xmas-c' + color);
+                carry.setAttribute('aria-hidden', 'true');
+                e.el.appendChild(carry);
+                moveTo(e, { x: Math.max(0.06, Math.min(0.94, treeX)), y: 0.2, pose: 'stand' }, {
+                    run: true,
+                    done: function () {
+                        if (e.rig && typeof e.rig.gesture === 'function') e.rig.gesture('jump');
+                        setTimeout(finish, XMAS_PICK_MS);
+                    }
+                });
+            }
+
+            hit.addEventListener('click', function (ev) { ev.stopPropagation(); hang(); });
+            toggle.addEventListener('click', function (ev) {
+                ev.stopPropagation();
+                setOpen(panel.hidden);
+            });
+            colors.addEventListener('click', function (ev) {
+                ev.stopPropagation();
+                var b = ev.target.closest('.pet-room__xmas-color');
+                if (!b) return;
+                color = parseInt(b.getAttribute('data-color'), 10) || 0;
+                paintColors();
+                setOpen(false);                          // panel nie zasłania choinki (telefon)
+                say('Stuknij choinkę, żeby powiesić bombkę');
+            });
+            reset.addEventListener('click', function (ev) {
+                ev.stopPropagation();
+                if (busy) return;
+                state = X.empty();
+                X.save(userId, new Date(), state);
+                render();
+                setOpen(false);
+                say('Choinka gotowa do ubierania!');
+            });
+
+            paintColors();
+            render();
+        }
 
         el.addEventListener('click', function (e) {
             var btn = e.target.closest('.pet-room__pet');
