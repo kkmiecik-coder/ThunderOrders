@@ -69,6 +69,18 @@
             <span class="meta-value">{{ page.payment_deadline|pl_time('%d.%m.%Y %H:%M') }}</span>
         </div>
         {% endif %}
+        {% if current_user.role == 'admin' and page.page_type == 'exclusive' %}
+        <div class="meta-item">
+            <span class="meta-label">Same POB-y:</span>
+            <label class="pob-only-switch" title="Klientki dostają samą kartę — bez albumu i incl. Przy zbieraniu paczek pokaże się „SAM POB”.">
+                <input type="checkbox" id="pobOnlySummaryToggle"
+                       data-url="{{ url_for('admin.offers_set_pob_only', page_id=page.id) }}"
+                       {% if page.pob_only %}checked{% endif %}>
+                <span class="pob-only-switch-track"></span>
+                <span class="pob-only-switch-text">{{ 'Tak' if page.pob_only else 'Nie' }}</span>
+            </label>
+        </div>
+        {% endif %}
     </div>
 
     <!-- Tab Navigation -->
@@ -696,5 +708,6 @@
 {% endif %}
 {% if current_user.role == 'admin' and page.page_type == 'exclusive' %}
 <script src="{{ url_for('static', filename='js/pages/admin/offer-bonus-recalc.js') }}"></script>
+<script src="{{ url_for('static', filename='js/pages/admin/offer-pob-only.js') }}"></script>
 {% endif %}
 {% endblock %}
