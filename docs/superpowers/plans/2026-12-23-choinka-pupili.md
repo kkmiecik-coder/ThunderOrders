@@ -40,3 +40,9 @@
 - [ ] Warstwa przycisków `.pet-room__xmas-hit` (pointer-events: auto) nad choinką: 12 slotów + czubek + „Od nowa”; klik → `tapSlot/tapStar/empty` → `save` → przerysowanie; `e.stopPropagation()`.
 - [ ] Ubrana → dymek „Choinka ubrana!” na 4 s + krótki podskok pupili (klasa `is-hopping` na ~0,6 s, bez zmiany pozycji).
 - [ ] `node --check`, testy, commit; CACHE_VERSION v58 osobnym commitem.
+
+### Task 3: Pupil zanosi bombkę (dopisane 23.12 na prośbę Karoliny)
+**Files:** Modify `static/js/pet/world/room.js`, `static/css/components/pet-room.css`
+- [ ] Stuk w puste miejsce: wybierz pupila w pokoju (nie śpi, nie chory/krytyczny, nie na kanapie; najbliższy choince) → bombka nad jego głową (`.pet-room__carry` w `entry.el`) → `place(...run)` pod choinkę → `place(...hop)` → bombka na miejscu, pupil wraca do spaceru.
+- [ ] Brak pupila / reduced motion / noc → bombka od razu. Podczas niesienia przyciski choinki zablokowane (max ~3 s, z bezpiecznikiem czasowym).
+- [ ] Zmiana koloru wiszącej bombki i gwiazda — od razu.
