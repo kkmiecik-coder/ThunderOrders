@@ -159,6 +159,17 @@ def api_state():
     return jsonify(_state(lite=lite))
 
 
+@pets_bp.route('/api/przypomnienie-platnosci')
+@feature_required
+def api_payment_nudge():
+    """Dymek towarzysza: najpilniejsza płatność klientki (termin ≤ 3 dni albo minął) albo null."""
+    from modules.pets.payment_nudge import najpilniejsza_platnosc
+    nudge = najpilniejsza_platnosc(current_user)
+    if nudge:
+        nudge['url'] = url_for('client.payment_confirmations')
+    return jsonify({'ok': True, 'nudge': nudge})
+
+
 @pets_bp.route('/api/jajka/odbierz', methods=['POST'])
 @feature_required
 @limiter.limit('120 per minute', key_func=_klucz_limitera)
