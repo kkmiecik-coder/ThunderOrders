@@ -70,6 +70,9 @@ function resetForm() {
         const el = document.getElementById(id);
         if (el) el.value = '';
     });
+
+    // Wyszukiwarka paczkomatów — pole i lista wyników od nowa
+    if (window.InpostSearch) window.InpostSearch.reset();
 }
 
 // ============================================
@@ -317,6 +320,14 @@ function validateCurrentStep() {
 // FORM FIELD VALIDATION (Real-time)
 // ============================================
 
+// Dane paczkomatu mogą przyjść z wyszukiwarki InPost (zewnętrzne API) — do HTML podsumowania
+// wstawiamy je jako tekst.
+function escSummary(v) {
+    const d = document.createElement('div');
+    d.textContent = v == null ? '' : String(v);
+    return d.innerHTML;
+}
+
 function validateInPostFields() {
     const fields = ['inpost_point_id', 'inpost_address', 'inpost_postal_code', 'inpost_city'];
     const allFilled = fields.every(fieldId => {
@@ -368,15 +379,15 @@ function generateSummary() {
                 </div>
                 <div class="summary-row">
                     <span class="summary-label">Kod paczkomatu</span>
-                    <span class="summary-value">${document.getElementById('inpost_point_id').value}</span>
+                    <span class="summary-value">${escSummary(document.getElementById('inpost_point_id').value)}</span>
                 </div>
                 <div class="summary-row">
                     <span class="summary-label">Adres</span>
-                    <span class="summary-value">${document.getElementById('inpost_address').value}</span>
+                    <span class="summary-value">${escSummary(document.getElementById('inpost_address').value)}</span>
                 </div>
                 <div class="summary-row">
                     <span class="summary-label">Miejscowość</span>
-                    <span class="summary-value">${document.getElementById('inpost_postal_code').value} ${document.getElementById('inpost_city').value}</span>
+                    <span class="summary-value">${escSummary(document.getElementById('inpost_postal_code').value)} ${escSummary(document.getElementById('inpost_city').value)}</span>
                 </div>
             `;
         } else if (selectedCourier === 'Orlen Paczka') {

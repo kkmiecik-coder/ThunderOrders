@@ -286,6 +286,21 @@ def create_app(config_name=None):
             "object-src 'none'; "
             "base-uri 'self'"
         )
+        # Strona z mapą paczkomatów InPost (Geowidget v5, w ramce formularza adresu)
+        # ładuje skrypty, kafelki i dane z serwerów InPostu — tylko tam luźniejsze CSP.
+        if request.path == '/client/shipping/mapa-paczkomatow':
+            csp = (
+                "default-src 'self'; "
+                "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://geowidget.inpost.pl https://*.inpost.pl; "
+                "style-src 'self' 'unsafe-inline' https://geowidget.inpost.pl https://*.inpost.pl https://fonts.googleapis.com; "
+                "font-src 'self' data: https:; "
+                "img-src 'self' data: blob: https:; "
+                "connect-src 'self' https:; "
+                "worker-src 'self' blob:; "
+                "frame-ancestors 'self'; "
+                "object-src 'none'; "
+                "base-uri 'self'"
+            )
         response.headers['Content-Security-Policy'] = csp
 
         # Allow Service Worker to control the entire site

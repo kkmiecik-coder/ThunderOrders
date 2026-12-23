@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mapa paczkomatów</title>
+    <link rel="stylesheet" href="https://geowidget.inpost.pl/inpost-geowidget.css">
+    <script src="https://geowidget.inpost.pl/inpost-geowidget.js" defer></script>
+    <style>
+        html, body { margin: 0; height: 100%; background: #ffffff; }
+        inpost-geowidget { display: block; width: 100%; height: 100%; }
+    </style>
+</head>
+<body>
+    {# Strona w ramce formularza adresu. Wybrany punkt idzie do rodzica przez postMessage
+       (tylko do własnej domeny). #}
+    <inpost-geowidget id="inpostGeowidget" onpoint="thunderPointSelected"
+                      token="{{ token }}" language="pl" config="parcelCollect"></inpost-geowidget>
+    <script>
+        function thunderPointSelected(point) {
+            if (!point || !point.name) return;
+            var a = point.address_details || {};
+            var street = [a.street || '', a.building_number || ''].join(' ').trim();
+            if (street && a.flat_number) street += '/' + a.flat_number;
+            window.parent.postMessage({
+                type: 'thunder-inpost-point',
+                point: {
+                    code: String(point.name),
+                    address: street,
+                    post_code: a.post_code || '',
+                    city: a.city || '',
+                    description: point.location_description || ''
+                }
+            }, window.location.origin);
+        }
+    </script>
+</body>
+</html>
