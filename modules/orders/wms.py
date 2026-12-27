@@ -1916,3 +1916,100 @@ def admin_cancel_shipping_request(sr_id):
         'message': (f'Zlecenie {sr.request_number} anulowane — '
                     f'{liczba_zamowien} zam. wróciło do puli.'),
     })
+
+
+# ====================
+# DORZUCENIE ZAMÓWIENIA DO PACZKI
+# ====================
+# Spec: docs/superpowers/specs/2026-12-27-wms-dorzuc-zamowienie-design.md
+# Logika w modules/orders/dorzucanie.py; tu tylko dwa wejścia — admin (logowanie)
+# i telefon z sesji WMS (token sesji, jak reszta tras /wms/mobile).
+
+
+def _dorzuc_lista(sr):
+    from modules.orders.dorzucanie import blokada_zlecenia, kandydaci_do_dorzucenia
+    blokada = blokada_zlecenia(sr)
+    return jsonify({
+        'success': True,
+        'request_number': sr.request_number,
+        'customer_name': sr.user.full_name if sr.user else '',
+        'blokada': blokada,
+        'kandydaci': [] if blokada else kandydaci_do_dorzucenia(sr),
+    })
+
+
+def _dorzuc_wykonaj(sr, user):
+    """Wspólny POST: dopina, commituje, loguje, odświeża sesje i powiadamia."""
+    from modules.orders.dorzucanie import (
+        DorzucanieError, dorzuc_zamowienie, odczytaj_doplate, powiadom_o_dorzuceniu)
+
+    data = request.get_json(silent=True) or {}
+    order = db.session.get(Order, data.get('order_id')) if data.get('order_id') else None
+    if order is None:
+        return jsonify({'success': False, 'message': 'Nie wybrano zamówienia.'}), 400
+    try:
+        doplata = odczytaj_doplate(data.get('doplata'))
+        sesje = dorzuc_zamowienie(sr, order, doplata=doplata)
+        db.session.commit()
+    except DorzucanieError as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': e.message}), 400
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception('Dorzucenie %s do %s nie powiodło się',
+                                     order.order_number, sr.request_number)
+        return jsonify({'success': False,
+                        'message': 'Nie udało się dorzucić zamówienia — błąd serwera.'}), 500
+
+    # log_activity commituje sam — dopiero po zapisie właściwym.
+    wpis = {'request_number': sr.request_number, 'order_number': order.order_number,
+            'doplata': str(doplata), 'recznie': True}
+    log_activity(user=user, action='shipping_request_order_added', entity_type='shipping_request',
+                 entity_id=sr.id, new_value=wpis)
+    log_activity(user=user, action='shipping_requested', entity_type='order',
+                 entity_id=order.id, new_value=wpis)
+
+    for sesja in sesje:
+        socketio.emit('session_state', _build_session_data(sesja), to=f'wms_{sesja.id}')
+
+    powiadom_o_dorzuceniu(sr, order, doplata, mail=bool(data.get('powiadom', True)))
+
+    return jsonify({
+        'success': True,
+        'message': f'{order.order_number} dorzucone do paczki {sr.request_number}.',
+        'status': sr.status,
+        'status_display_name': sr.status_display_name,
+        'w_sesji': [s.id for s in sesje],
+    })
+
+
+@orders_bp.route('/admin/orders/shipping-requests/<int:sr_id>/dorzuc-zamowienie',
+                 methods=['GET', 'POST'])
+@login_required
+@role_required('admin', 'mod')
+def admin_dorzuc_zamowienie(sr_id):
+    sr = ShippingRequest.query.get_or_404(sr_id)
+    if request.method == 'GET':
+        return _dorzuc_lista(sr)
+    return _dorzuc_wykonaj(sr, current_user)
+
+
+@orders_bp.route('/wms/mobile/<session_token>/dorzuc-zamowienie/<int:sr_id>',
+                 methods=['GET', 'POST'])
+@csrf.exempt
+def wms_mobile_dorzuc_zamowienie(session_token, sr_id):
+    """Telefon z sesji WMS: token sesji autoryzuje, ale tylko zlecenia z TEJ sesji."""
+    wms_session = WmsSession.query.filter_by(session_token=session_token).first()
+    if not wms_session or not wms_session.is_active:
+        abort(404)
+    sr = db.session.get(ShippingRequest, sr_id)
+    if not sr:
+        abort(404)
+    w_sesji = {so.order.shipping_request.id for so in wms_session.session_orders
+               if so.order and so.order.shipping_request}
+    w_sesji |= {ssr.shipping_request_id for ssr in wms_session.session_shipping_requests}
+    if sr.id not in w_sesji:
+        abort(404)
+    if request.method == 'GET':
+        return _dorzuc_lista(sr)
+    return _dorzuc_wykonaj(sr, wms_session.user)
