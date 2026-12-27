@@ -34,10 +34,25 @@ klientki o nowy formularz.
 - Status zlecenia: „spakowane” → wraca do „opłacone”/„czeka na opłacenie” (z danych,
   `zlecenie_rozliczone`), bo karton trzeba otworzyć; „opłacone” z nową dopłatą →
   „czeka na opłacenie”; „czeka na wycenę” z dopłatą → reguła `przelicz_status_finansowy_zlecenia`.
-- Nie wolno: zlecenie wysłane, dostarczone, anulowane; paczki zbiorcze i ich źródła (na razie).
+- Nie wolno: zlecenie wysłane, dostarczone, anulowane.
 
 ## Decyzje wykonawcy (do sprawdzenia przez Karolinę przy czytaniu)
 - Bez osobnego przełącznika maila w ustawieniach — decyduje ptaszek przy każdym dorzuceniu.
 - Termin płatności zlecenia się nie zmienia; w razie dopłaty Karolina może go ustawić w wycenie.
 - Przy dopłacie > 0 idzie też push „nowy koszt” (jak przy wycenie); mail tylko ten nowy, żeby
   klientka nie dostała dwóch.
+
+## Rozszerzenie: paczki zbiorcze (2026-12-27, wybór Karoliny „Wszystkie zbiorcze”)
+- Przycisk działa w każdej paczce zbiorczej. Junction dorzuconego zamówienia wisi przy zleceniu
+  ZBIORCZYM ze śladem `source_request_id` = zlecenie źródłowe jego klientki (jak przy scalaniu),
+  więc zamówienie widać w `display_orders` jej zlecenia, na liście pakowania i w sesji WMS.
+- Kilka klientek: okienko najpierw pyta o klientkę (lista rozwijana), potem o jej zamówienie.
+  Jedna klientka (np. WYS/218 = WYS/202 + WYS/203 tej samej osoby): krok pominięty.
+  Klientka z kilkoma zleceniami w paczce → zamówienie idzie do pierwszego z nich w kolejności
+  uczestników (wiodące pierwsze).
+- Dorzucenie z poziomu zlecenia źródłowego: trafia do paczki zbiorczej, przypisane do tego źródła;
+  okienko pokazuje tylko jego właścicielkę.
+- Statusy: finanse per uczestnik (źródło „opłacone” z nową dopłatą → „czeka na opłacenie”),
+  status paczki = najmniej zaawansowany ze źródeł; spakowana paczka wraca do pakowania razem ze
+  źródłami (jak „Zabierz do WMS”).
+- Mail i push idą do klientki dorzuconego zamówienia, z numerem JEJ zlecenia (tego, które widzi w panelu).

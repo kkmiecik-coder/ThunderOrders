@@ -97,16 +97,6 @@ def test_blokada_dla_zlecenia_po_wysylce(db, paczka, status):
     assert blokada_zlecenia(sr)
 
 
-def test_blokada_dla_paczki_zbiorczej(db, paczka):
-    from modules.orders.dorzucanie import blokada_zlecenia
-    zbiorcza, _, _ = paczka()
-    zrodlo, _, _ = paczka()
-    zrodlo.consolidated_into_id = zbiorcza.id
-    db.session.commit()
-    assert 'zbiorcz' in blokada_zlecenia(zbiorcza)
-    assert 'zbiorcz' in blokada_zlecenia(zrodlo)
-
-
 # ---------- dorzucenie ----------
 
 def test_dorzucenie_bez_doplaty(db, paczka, make_order):
@@ -198,10 +188,11 @@ def test_dorzucenie_trafia_do_otwartej_sesji_wms(db, paczka, make_user, make_ord
     db.session.commit()
     nowe = make_order(klientka, status='dostarczone_gom', order_type='on_hand')
 
-    sesje = dorzuc_zamowienie(sr, nowe)
+    wynik = dorzuc_zamowienie(sr, nowe)
     db.session.commit()
 
-    assert [s.id for s in sesje] == [sesja.id]
+    assert [s.id for s in wynik.sesje] == [sesja.id]
+    assert wynik.zlecenie_klientki is sr
     wpis = WmsSessionOrder.query.filter_by(session_id=sesja.id, order_id=nowe.id).one()
     assert wpis.sort_order == 1
     assert nowe.wms_session_id == sesja.id

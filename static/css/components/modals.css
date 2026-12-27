@@ -7372,6 +7372,19 @@ html.pet-rig-rm .pets-window { transition: none; animation: none; }
   filter: brightness(0.75);
 }
 
+.dorzuc-clients {
+  margin-bottom: 12px;
+}
+
+.dorzuc-clients[hidden],
+.dorzuc-fields[hidden] {
+  display: none;
+}
+
+select.dorzuc-input {
+  cursor: pointer;
+}
+
 .dorzuc-fields {
   display: flex;
   flex-direction: column;
@@ -7476,6 +7489,11 @@ html.pet-rig-rm .pets-window { transition: none; animation: none; }
 [data-theme="dark"] .dorzuc-input:focus {
   border-color: #f093fb;
   background: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="dark"] select.dorzuc-input option {
+  background: #1a1535;
+  color: #f0f0f0;
 }
 
 [data-theme="dark"] .dorzuc-item-meta,

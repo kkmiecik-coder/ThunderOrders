@@ -93,28 +93,74 @@
         return item;
     }
 
-    function render(data) {
-        el('dorzucNumber').textContent = data.request_number || '';
-        el('dorzucCustomer').textContent = data.customer_name ? ' · ' + data.customer_name : '';
-        var list = el('dorzucList');
+    function showInfo(text) {
         var info = el('dorzucInfo');
-        list.innerHTML = '';
-        info.hidden = true;
+        info.textContent = text;
+        info.hidden = !text;
+    }
 
-        if (data.blokada) {
-            info.textContent = data.blokada;
-            info.hidden = false;
-            return;
-        }
-        var kandydaci = data.kandydaci || [];
+    // Zamówienia jednej klientki. W paczce zbiorczej woła się po wyborze klientki.
+    function renderOrders(klientka) {
+        var list = el('dorzucList');
+        list.innerHTML = '';
+        state.selected = null;
+        el('dorzucFields').hidden = true;
+        setSubmitEnabled();
+        showInfo('');
+        if (!klientka) return;
+
+        var kandydaci = klientka.kandydaci || [];
         if (!kandydaci.length) {
-            info.textContent = 'Ta klientka nie ma teraz żadnego innego zamówienia, które można dorzucić.';
-            info.hidden = false;
+            showInfo('Ta klientka nie ma teraz żadnego innego zamówienia, które można dorzucić.');
             return;
         }
         kandydaci.forEach(function (k) { list.appendChild(buildItem(k)); });
         var gotowe = kandydaci.filter(function (k) { return k.gotowe; });
         if (gotowe.length === 1) selectItem(gotowe[0].id);
+    }
+
+    function render(data) {
+        // Odpowiedź sprzed paczek zbiorczych nie ma `klientki` — wtedy jedna osoba.
+        var klientki = data.klientki ||
+            [{ name: data.customer_name, kandydaci: data.kandydaci || [] }];
+        var clients = el('dorzucClients');
+        var select = el('dorzucClientSelect');
+        el('dorzucNumber').textContent = data.request_number || '';
+        clients.hidden = true;
+        select.innerHTML = '';
+        el('dorzucList').innerHTML = '';
+        showInfo('');
+
+        if (data.blokada) {
+            el('dorzucCustomer').textContent = '';
+            showInfo(data.blokada);
+            return;
+        }
+        if (klientki.length <= 1) {
+            var jedna = klientki[0];
+            el('dorzucCustomer').textContent = jedna && jedna.name ? ' · ' + jedna.name : '';
+            renderOrders(jedna || { kandydaci: [] });
+            return;
+        }
+
+        // Kilka klientek: najpierw wybór osoby, potem jej zamówienie.
+        el('dorzucCustomer').textContent = ' · paczka zbiorcza';
+        var placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = 'Wybierz klientkę…';
+        select.appendChild(placeholder);
+        klientki.forEach(function (k, idx) {
+            var opt = document.createElement('option');
+            opt.value = String(idx);
+            var wolne = (k.kandydaci || []).filter(function (z) { return z.gotowe; }).length;
+            opt.textContent = (k.name || 'Klientka') + (k.zlecenie ? ' (' + k.zlecenie + ')' : '') +
+                ' — do dorzucenia: ' + wolne;
+            select.appendChild(opt);
+        });
+        select.onchange = function () {
+            renderOrders(select.value === '' ? null : klientki[Number(select.value)]);
+        };
+        clients.hidden = false;
     }
 
     function open(opts) {
@@ -129,6 +175,7 @@
         el('dorzucNumber').textContent = '';
         el('dorzucCustomer').textContent = '';
         el('dorzucList').innerHTML = '';
+        el('dorzucClients').hidden = true;
         el('dorzucInfo').textContent = 'Wczytuję zamówienia klientki…';
         el('dorzucInfo').hidden = false;
         el('dorzucFields').hidden = true;

@@ -9,6 +9,7 @@ bramki cła, brak innego zlecenia. Nie kopiujemy ich — pytamy te same funkcje.
 
 Funkcje NIE commitują — robi to trasa, żeby całość była jedną transakcją.
 """
+from dataclasses import dataclass, field
 from datetime import timedelta
 from decimal import Decimal
 
@@ -36,14 +37,36 @@ class DorzucanieError(Exception):
         self.message = message
 
 
+@dataclass
+class WynikDorzucenia:
+    paczka: object               # zlecenie, przy którym wisi junction (zbiorcze albo zwykłe)
+    zlecenie_klientki: object    # zlecenie klientki: źródłowe w zbiorczej, inaczej = paczka
+    sesje: list = field(default_factory=list)   # otwarte sesje WMS, do których doszło
+
+
+def _paczka_i_zrodla(sr):
+    """(paczka, zlecenia klientek) dla zlecenia, w którym kliknięto „Dorzuć”.
+
+    Paczka zbiorcza trzyma wiersze junction za uczestników (ślad source_request_id),
+    więc dorzucone zamówienie musi zawisnąć przy NIEJ i wskazać zlecenie źródłowe
+    swojej klientki — dokładnie tak, jak robi to scalanie (consolidation.py).
+    - zwykłe zlecenie: (sr, [sr])
+    - zlecenie źródłowe w paczce: (paczka zbiorcza, [sr]) — tylko jego właścicielka
+    - paczka zbiorcza: (sr, źródła w kolejności uczestników — wiodące pierwsze)
+    """
+    if sr.is_consolidated_source and sr.consolidated_into:
+        return sr.consolidated_into, [sr]
+    if sr.is_consolidation:
+        return sr, [u['source_request'] for u in sr.consolidation_participants]
+    return sr, [sr]
+
+
 def blokada_zlecenia(sr):
     """Powód, dla którego do zlecenia nie da się nic dorzucić, albo None."""
-    if sr.status in ZLECENIE_ZAMKNIETE:
-        return ZLECENIE_ZAMKNIETE[sr.status]
-    if sr.is_consolidation or sr.is_consolidated_source:
-        return ('To paczka zbiorcza (albo zlecenie w niej) — dorzucanie zamówień '
-                'nie jest tu na razie obsługiwane.')
-    if not sr.user_id:
+    paczka, zrodla = _paczka_i_zrodla(sr)
+    if paczka.status in ZLECENIE_ZAMKNIETE:
+        return ZLECENIE_ZAMKNIETE[paczka.status]
+    if not any(z.user_id for z in zrodla):
         return 'Zlecenie nie ma przypisanej klientki.'
     return None
 
@@ -67,17 +90,12 @@ def _w_jakims_zleceniu(order):
         ShippingRequestOrder.order_id == order.id).first() is not None
 
 
-def kandydaci_do_dorzucenia(sr):
-    """Niezamknięte zamówienia klientki zlecenia, które nie leżą w żadnym zleceniu.
-
-    Zwraca listę słowników dla okienka — gotowe do kliknięcia i wyszarzone z powodem.
-    """
-    if not sr.user_id:
-        return []
+def _kandydaci_klientki(user_id):
+    """Niezamknięte zamówienia klientki, które nie leżą w żadnym zleceniu."""
     w_zleceniach = db.session.query(ShippingRequestOrder.order_id).filter(
         ShippingRequestOrder.order_id == Order.id).exists()
     zamowienia = Order.query.filter(
-        Order.user_id == sr.user_id,
+        Order.user_id == user_id,
         ~Order.status.in_(ZAMKNIETE_STATUSY),
         ~w_zleceniach,
     ).order_by(Order.created_at.desc()).all()
@@ -95,6 +113,38 @@ def kandydaci_do_dorzucenia(sr):
             'powod': powod,
         })
     return wynik
+
+
+def klientki_do_dorzucenia(sr):
+    """Klientki paczki z ich wolnymi zamówieniami — jedna pozycja na OSOBĘ.
+
+    W paczce zbiorczej jedna klientka bywa kilka razy (WYS/202 i WYS/203 tej samej
+    osoby) — okienko ma ją pokazać raz, stąd grupowanie po user_id.
+    """
+    _, zrodla = _paczka_i_zrodla(sr)
+    po_klientce = {}
+    for z in zrodla:
+        if not z.user_id:
+            continue
+        wpis = po_klientce.get(z.user_id)
+        if wpis is None:
+            wpis = po_klientce[z.user_id] = {
+                'user_id': z.user_id,
+                'name': (z.user.full_name if z.user else '') or z.addressee_name or '',
+                'zlecenia': [],
+            }
+        wpis['zlecenia'].append(z.request_number)
+    wynik = []
+    for wpis in po_klientce.values():
+        wpis['zlecenie'] = ', '.join(wpis.pop('zlecenia'))
+        wpis['kandydaci'] = _kandydaci_klientki(wpis['user_id'])
+        wynik.append(wpis)
+    return wynik
+
+
+def kandydaci_do_dorzucenia(sr):
+    """Wolne zamówienia wszystkich klientek paczki (lista płaska)."""
+    return [k for wpis in klientki_do_dorzucenia(sr) for k in wpis['kandydaci']]
 
 
 def odczytaj_doplate(surowa):
@@ -152,7 +202,7 @@ def _dolacz_do_sesji(sr, order):
 
 
 def _przelicz_status(sr, order):
-    """Status zlecenia po dorzuceniu — z danych, jak przy powrocie do WMS."""
+    """Status zwykłego zlecenia po dorzuceniu — z danych, jak przy powrocie do WMS."""
     from modules.orders.wms_utils import zlecenie_rozliczone
 
     if sr.status == 'spakowane' and order.status != 'spakowane':
@@ -165,10 +215,39 @@ def _przelicz_status(sr, order):
         przelicz_status_finansowy_zlecenia(sr)
 
 
-def dorzuc_zamowienie(sr, order, doplata=Decimal('0')):
-    """Dopina zamówienie do zlecenia. Zwraca otwarte sesje WMS, do których doszło.
+def _przelicz_status_zbiorczej(paczka, zrodlo, order, doplata):
+    """Statusy paczki zbiorczej i zlecenia klientki po dorzuceniu.
 
-    Rzuca DorzucanieError, gdy zlecenie albo zamówienie się nie nadaje.
+    Logistyka jest wspólna (jeden karton), finanse per uczestnik — te same zasady,
+    co w consolidation.py i przy zatwierdzaniu wpłat (_sprawdz_oplacenie_konsolidacji).
+    """
+    from modules.orders.consolidation import (
+        STATUSY_LOGISTYCZNE, STATUSY_WYPINAJACE_Z_PACZKI, _uczestnicy_z_bazy,
+        propaguj_na_zrodla, status_najmniej_zaawansowany)
+    from modules.orders.wms_utils import zlecenie_rozliczone
+
+    if paczka.status == 'spakowane' and order.status != 'spakowane':
+        # Karton trzeba otworzyć — jak „Zabierz do WMS” (reopen_orders_for_wms):
+        # status z danych, a źródła schodzą razem z paczką.
+        paczka.status = 'oplacone' if zlecenie_rozliczone(paczka) else 'czeka_na_oplacenie'
+        propaguj_na_zrodla(paczka)
+
+    aktywne = [o for o in zrodlo.display_orders if o.status not in STATUSY_WYPINAJACE_Z_PACZKI]
+    rozliczone = bool(aktywne) and all(o.is_domestic_shipping_settled for o in aktywne)
+    if zrodlo.status == 'oplacone' and not rozliczone:
+        zrodlo.status = 'czeka_na_oplacenie'
+    elif zrodlo.status == 'czeka_na_wycene' and doplata > 0:
+        zrodlo.status = 'czeka_na_oplacenie'
+
+    if paczka.status not in STATUSY_LOGISTYCZNE:
+        paczka.status = status_najmniej_zaawansowany(_uczestnicy_z_bazy(paczka))
+
+
+def dorzuc_zamowienie(sr, order, doplata=Decimal('0')):
+    """Dopina zamówienie do paczki. Zwraca WynikDorzucenia.
+
+    `sr` to zlecenie, w którym kliknięto „Dorzuć” — zwykłe, paczka zbiorcza albo
+    zlecenie źródłowe w paczce. Rzuca DorzucanieError, gdy coś się nie nadaje.
     """
     from modules.client.shipping_service import _delivery_method_for
 
@@ -176,8 +255,15 @@ def dorzuc_zamowienie(sr, order, doplata=Decimal('0')):
     if blokada:
         raise DorzucanieError(blokada)
     doplata = odczytaj_doplate(doplata)
-    if order is None or order.user_id != sr.user_id:
+    if order is None:
+        raise DorzucanieError('Nie wybrano zamówienia.')
+
+    paczka, zrodla = _paczka_i_zrodla(sr)
+    zrodlo = next((z for z in zrodla if z.user_id and z.user_id == order.user_id), None)
+    if zrodlo is None:
         raise DorzucanieError('To zamówienie nie należy do klientki tej paczki.')
+    zbiorcza = paczka is not zrodlo
+
     if order.status in ZAMKNIETE_STATUSY:
         raise DorzucanieError(f'{order.order_number} jest zamknięte '
                               f'(status: {order.status_display_name}).')
@@ -187,20 +273,29 @@ def dorzuc_zamowienie(sr, order, doplata=Decimal('0')):
     if powod:
         raise DorzucanieError(f'{order.order_number}: {powod}')
 
-    sr.request_orders.append(ShippingRequestOrder(order_id=order.id))
+    # Przez relację (order=…), żeby order.shipping_request widziało wiersz od razu.
+    paczka.request_orders.append(ShippingRequestOrder(
+        order=order, source_request_id=zrodlo.id if zbiorcza else None))
     db.session.flush()
 
-    dm = _delivery_method_for(sr)
+    dm = _delivery_method_for(paczka)
     if dm and not order.delivery_method:
         order.delivery_method = dm
 
     if doplata > 0:
         order.shipping_cost = doplata
-    if doplata > 0 or sr.total_shipping_cost is not None:
-        sr.total_shipping_cost = sr.calculated_shipping_cost
+    # Snapshot kwoty tylko tam, gdzie już był (paczka zbiorcza ma NULL — patrz
+    # display_shipping_cost); przy dopłacie zakładamy go zleceniu klientki.
+    for z in {paczka, zrodlo}:
+        if z.total_shipping_cost is not None or (doplata > 0 and z is zrodlo):
+            z.total_shipping_cost = z.calculated_shipping_cost
 
-    _przelicz_status(sr, order)
-    return _dolacz_do_sesji(sr, order)
+    if zbiorcza:
+        _przelicz_status_zbiorczej(paczka, zrodlo, order, doplata)
+    else:
+        _przelicz_status(paczka, order)
+    return WynikDorzucenia(paczka=paczka, zlecenie_klientki=zrodlo,
+                           sesje=_dolacz_do_sesji(paczka, order))
 
 
 def powiadom_o_dorzuceniu(sr, order, doplata, mail=True):
