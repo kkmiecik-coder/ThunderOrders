@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0">
     <title>WMS Mobile — Sesja #{{ wms_session.id }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/core/variables.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/components/modals.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/pages/admin/wms-mobile.css') }}">
 </head>
 <body>
@@ -40,6 +42,10 @@
             <span class="wms-m-order-number" id="wmsMOrderNumber">-</span>
             <span class="wms-m-order-customer" id="wmsMOrderCustomer">-</span>
         </div>
+        <button type="button" class="wms-m-dorzuc-btn" id="wmsMDorzucBtn" hidden>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            <span id="wmsMDorzucLabel">Dorzuć zamówienie do paczki</span>
+        </button>
         <div class="wms-m-order-progress-section">
             <div class="wms-m-order-progress-label">
                 <span id="wmsMOrderProgressText">0 / 0 szt.</span>
@@ -169,6 +175,8 @@
         window.WMS_SESSION_ID = {{ wms_session.id }};
     </script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.4/socket.io.min.js"></script>
+    {% include 'admin/orders/_dorzuc_zamowienie_modal.html' %}
+    <script src="{{ url_for('static', filename='js/pages/admin/wms-dorzuc.js') }}"></script>
     <script src="{{ url_for('static', filename='js/pages/admin/wms-mobile.js') }}"></script>
 </body>
 </html>

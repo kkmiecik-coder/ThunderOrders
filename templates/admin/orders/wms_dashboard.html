@@ -462,6 +462,15 @@
                                 Cofnij wysyłkę
                             </button>
                             {% endif %}
+                            {% if sr.status not in ['wyslane', 'dostarczone', 'anulowane'] and not sr.is_consolidation and not sr.is_consolidated_source %}
+                            <button type="button" class="btn btn-sm btn-secondary js-dorzuc"
+                                    data-dorzuc-url="{{ url_for('orders.admin_dorzuc_zamowienie', sr_id=sr.id) }}"
+                                    onclick="event.stopPropagation(); WmsDorzuc.open({url: this.dataset.dorzucUrl, onDone: function () { window.location.reload(); }});"
+                                    title="Dorzuć do tej paczki kolejne zamówienie klientki">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                                Dorzuć zamówienie
+                            </button>
+                            {% endif %}
                             {% if sr.status not in ['wyslane', 'dostarczone'] %}
                             <button type="button" class="btn btn-sm btn-wms" onclick="event.stopPropagation(); handleGoToWMS({{ sr.id }}, '{{ sr.status }}', '{{ sr.request_number }}');" title="Zabierz do WMS">
                                 <svg width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
@@ -993,6 +1002,7 @@
     </div>
 </div>
 {% include 'admin/orders/_shipping_request_modal.html' %}
+{% include 'admin/orders/_dorzuc_zamowienie_modal.html' %}
 {% endif %}
 
 {% endblock %}
@@ -1004,5 +1014,6 @@
 <script src="{{ url_for('static', filename='js/components/pagination.js') }}"></script>
 <script src="{{ url_for('static', filename='js/pages/admin/shipping-requests.js') }}"></script>
 <script src="{{ url_for('static', filename='js/pages/admin/shipping-request-modal.js') }}"></script>
+<script src="{{ url_for('static', filename='js/pages/admin/wms-dorzuc.js') }}"></script>
 {% endif %}
 {% endblock %}

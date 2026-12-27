@@ -1091,6 +1091,30 @@ class EmailManager:
             )
 
     @staticmethod
+    def notify_order_added_to_shipping_request(shipping_request, order, doplata):
+        """Mail do klientki: admin ręcznie dorzucił zamówienie do jej paczki.
+
+        Bez przełącznika w ustawieniach — o wysyłce decyduje ptaszek w okienku
+        dorzucania (spec 2026-12-27-wms-dorzuc-zamowienie).
+        """
+        from utils.email_sender import send_order_added_to_shipping_request_email
+
+        user = shipping_request.user
+        if not user or not user.email:
+            current_app.logger.warning(
+                f"Cannot send order-added email for {shipping_request.request_number}: no email")
+            return
+        send_order_added_to_shipping_request_email(
+            user_email=user.email,
+            user_name=user.first_name or 'Kliencie',
+            request_number=shipping_request.request_number,
+            order_number=order.order_number,
+            doplata=doplata,
+            shipping_requests_url=url_for('client.shipping_requests_list', _external=True),
+            log_context=kontekst_zlecenia(shipping_request),
+        )
+
+    @staticmethod
     def notify_shipping_status_change(shipping_request, old_status_slug):
         """
         Wysyła powiadomienie o zmianie statusu zlecenia wysyłki.
