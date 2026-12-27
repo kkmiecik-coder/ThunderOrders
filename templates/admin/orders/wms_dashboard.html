@@ -462,7 +462,7 @@
                                 Cofnij wysyłkę
                             </button>
                             {% endif %}
-                            {% if sr.status not in ['wyslane', 'dostarczone', 'anulowane'] and not sr.is_consolidation and not sr.is_consolidated_source %}
+                            {% if sr.status not in ['wyslane', 'dostarczone', 'anulowane'] and not (sr.is_consolidated_source and sr.consolidated_into and sr.consolidated_into.status in ['wyslane', 'dostarczone', 'anulowane']) %}
                             <button type="button" class="btn btn-sm btn-secondary js-dorzuc"
                                     data-dorzuc-url="{{ url_for('orders.admin_dorzuc_zamowienie', sr_id=sr.id) }}"
                                     onclick="event.stopPropagation(); WmsDorzuc.open({url: this.dataset.dorzucUrl, onDone: function () { window.location.reload(); }});"
