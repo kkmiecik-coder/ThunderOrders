@@ -287,6 +287,8 @@
         if (numEl) numEl.textContent = order.order_number;
         if (custEl) custEl.textContent = order.customer_name || '-';
 
+        updateDorzucButton(order);
+
         // Order progress
         updateOrderProgressUI(order);
 
@@ -300,7 +302,28 @@
         updateNavigation();
     }
 
+    // „Dorzuć zamówienie do paczki” — dla zlecenia bieżącego zamówienia. Po dorzuceniu
+    // serwer rozsyła session_state, więc lista zamówień odświeży się sama.
+    function updateDorzucButton(order) {
+        var btn = document.getElementById('wmsMDorzucBtn');
+        if (!btn) return;
+        var sr = order && order.shipping_request;
+        var mozna = sr && window.WmsDorzuc &&
+            ['wyslane', 'dostarczone', 'anulowane'].indexOf(sr.status) === -1;
+        btn.hidden = !mozna;
+        if (!mozna) return;
+        var label = document.getElementById('wmsMDorzucLabel');
+        if (label) label.textContent = 'Dorzuć zamówienie do paczki ' + sr.request_number;
+        btn.onclick = function () {
+            window.WmsDorzuc.open({
+                url: '/wms/mobile/' + encodeURIComponent(sessionToken) + '/dorzuc-zamowienie/' + sr.id,
+                toast: showToast,
+            });
+        };
+    }
+
     function clearOrderUI() {
+        updateDorzucButton(null);
         var numEl = document.getElementById('wmsMOrderNumber');
         var custEl = document.getElementById('wmsMOrderCustomer');
         if (numEl) numEl.textContent = '-';

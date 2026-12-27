@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
     {# Szablon samodzielny (nie dziedziczy base.html), więc styl toastów trzeba dociągnąć jawnie #}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/components/toasts.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/components/modals.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/pages/admin/wms.css') }}">
 </head>
 <body>
@@ -419,6 +420,10 @@
             </svg>
             <span class="wms-sr-group-number"></span>
             <span class="wms-sr-group-customer"></span>
+            <button type="button" class="wms-sr-group-add" title="Dorzuć do tej paczki kolejne zamówienie klientki" aria-label="Dorzuć zamówienie do paczki" hidden>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                <span>Dorzuć</span>
+            </button>
         </div>
     </div>
 </template>
@@ -511,6 +516,8 @@
 </script>
 <script src="{{ url_for('static', filename='js/components/toast.js') }}"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.4/socket.io.min.js"></script>
+{% include 'admin/orders/_dorzuc_zamowienie_modal.html' %}
+<script src="{{ url_for('static', filename='js/pages/admin/wms-dorzuc.js') }}"></script>
 <script src="{{ url_for('static', filename='js/pages/admin/wms.js') }}"></script>
 </body>
 </html>

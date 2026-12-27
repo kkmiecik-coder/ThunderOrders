@@ -7286,3 +7286,212 @@ html.pet-rig-rm .pets-window { transition: none; animation: none; }
   color: rgba(255, 255, 255, 0.8);
   border-bottom-color: rgba(255, 255, 255, 0.12);
 }
+
+/* ==========================================
+   Dorzuć zamówienie do paczki (WMS — lista, sesja, telefon)
+   Samodzielne klasy: okienko żyje też na stronach bez main.css (sesja na telefonie).
+   ========================================== */
+.dorzuc-lead {
+  margin: 0 0 12px 0;
+  font-size: 14px;
+  color: var(--text-secondary, #616161);
+}
+
+.dorzuc-lead strong {
+  color: var(--text-primary, #212121);
+}
+
+.dorzuc-info {
+  margin: 0 0 12px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  background: var(--bg-hover, #F5F5F5);
+  color: var(--text-primary, #212121);
+}
+
+.dorzuc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.dorzuc-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-primary, #E0E0E0);
+  border-radius: 8px;
+  background: var(--card-bg, #FFFFFF);
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  font: inherit;
+  color: var(--text-primary, #212121);
+}
+
+.dorzuc-item:hover:not(.is-disabled),
+.dorzuc-item.is-selected {
+  border-color: var(--primary-color, #FF8500);
+  background: var(--bg-hover, #F5F5F5);
+}
+
+.dorzuc-item.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.dorzuc-item input {
+  margin-top: 3px;
+  accent-color: var(--primary-color, #FF8500);
+}
+
+.dorzuc-item-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dorzuc-item-number {
+  font-weight: 600;
+}
+
+.dorzuc-item-meta,
+.dorzuc-item-reason {
+  font-size: 13px;
+  color: var(--text-secondary, #616161);
+}
+
+.dorzuc-item-reason {
+  color: var(--warning, #FFC107);
+  filter: brightness(0.75);
+}
+
+.dorzuc-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dorzuc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.dorzuc-field-label {
+  color: var(--text-secondary, #616161);
+}
+
+.dorzuc-input {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-primary, #E0E0E0);
+  border-radius: 8px;
+  background: var(--card-bg, #FFFFFF);
+  color: var(--text-primary, #212121);
+  font: inherit;
+  font-size: 16px;
+}
+
+.dorzuc-input:focus {
+  outline: none;
+  border-color: var(--primary-color, #FF8500);
+}
+
+.dorzuc-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--text-primary, #212121);
+  cursor: pointer;
+}
+
+.dorzuc-check input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--primary-color, #FF8500);
+}
+
+.dorzuc-btn {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--border-primary, #E0E0E0);
+  border-radius: 8px;
+  background: var(--card-bg, #FFFFFF);
+  color: var(--text-primary, #212121);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dorzuc-btn-primary {
+  border-color: var(--primary-color, #FF8500);
+  background: var(--primary-color, #FF8500);
+  color: #FFFFFF;
+}
+
+.dorzuc-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Dorzuć zamówienie — Dark Mode */
+[data-theme="dark"] .dorzuc-lead {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+[data-theme="dark"] .dorzuc-lead strong,
+[data-theme="dark"] .dorzuc-item,
+[data-theme="dark"] .dorzuc-check,
+[data-theme="dark"] .dorzuc-input,
+[data-theme="dark"] .dorzuc-btn {
+  color: #f0f0f0;
+}
+
+[data-theme="dark"] .dorzuc-info {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f0f0f0;
+}
+
+[data-theme="dark"] .dorzuc-item,
+[data-theme="dark"] .dorzuc-input,
+[data-theme="dark"] .dorzuc-btn {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(240, 147, 251, 0.15);
+}
+
+[data-theme="dark"] .dorzuc-item:hover:not(.is-disabled),
+[data-theme="dark"] .dorzuc-item.is-selected,
+[data-theme="dark"] .dorzuc-input:focus {
+  border-color: #f093fb;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="dark"] .dorzuc-item-meta,
+[data-theme="dark"] .dorzuc-field-label {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+[data-theme="dark"] .dorzuc-item-reason {
+  color: #FFC107;
+  filter: none;
+}
+
+[data-theme="dark"] .dorzuc-item input,
+[data-theme="dark"] .dorzuc-check input {
+  accent-color: #f093fb;
+}
+
+[data-theme="dark"] .dorzuc-btn-primary {
+  background: linear-gradient(135deg, #f093fb, #f5576c);
+  border-color: transparent;
+  color: #FFFFFF;
+}

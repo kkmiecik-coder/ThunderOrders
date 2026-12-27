@@ -538,6 +538,19 @@
         groupEl.querySelector('.wms-sr-group-number').textContent = sr.request_number;
         var custEl = groupEl.querySelector('.wms-sr-group-customer');
         if (custEl && customerName) custEl.textContent = customerName;
+        // „Dorzuć zamówienie” — po dorzuceniu serwer sam rozsyła session_state,
+        // więc kolejka odświeży się przez handleSessionState.
+        var addBtn = groupEl.querySelector('.wms-sr-group-add');
+        if (addBtn && window.WmsDorzuc && ['wyslane', 'dostarczone', 'anulowane'].indexOf(sr.status) === -1) {
+            addBtn.hidden = false;
+            addBtn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                window.WmsDorzuc.open({
+                    url: '/admin/orders/shipping-requests/' + sr.id + '/dorzuc-zamowienie',
+                    toast: showToast,
+                });
+            });
+        }
         return groupEl;
     }
 

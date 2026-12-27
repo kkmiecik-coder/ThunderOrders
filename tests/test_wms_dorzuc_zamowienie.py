@@ -353,3 +353,34 @@ def test_email_manager_wysyla_do_klientki(app, db, paczka, make_order, monkeypat
     assert mail['template'] == 'shipping_request_order_added'
     assert mail['order_number'] == nowe.order_number
     assert mail['user_name'] == 'Ania'
+
+
+# ---------- ekrany: przycisk i okienko są na miejscu ----------
+
+def test_lista_wms_ma_przycisk_i_okienko(client, db, paczka, make_user, login):
+    _admin(make_user, login)
+    sr, _, _ = paczka(status='oplacone')
+    wyslana, _, _ = paczka(status='wyslane')
+
+    html = client.get('/admin/orders/wms?tab=shipping').get_data(as_text=True)
+
+    assert f'/admin/orders/shipping-requests/{sr.id}/dorzuc-zamowienie' in html
+    assert f'/admin/orders/shipping-requests/{wyslana.id}/dorzuc-zamowienie' not in html
+    assert 'id="dorzucModal"' in html
+    assert 'js/pages/admin/wms-dorzuc.js' in html
+
+
+def test_sesja_desktop_i_telefon_maja_okienko(client, db, paczka, make_user, login):
+    admin = _admin(make_user, login)
+    sr, _, stare = paczka()
+    sesja = _sesja_z_paczka(db, admin, sr, stare, token='tok-ekrany')
+
+    desktop = client.get(f'/admin/orders/wms/{sesja.id}').get_data(as_text=True)
+    telefon = client.get(f'/wms/mobile/{sesja.session_token}').get_data(as_text=True)
+
+    for html in (desktop, telefon):
+        assert 'id="dorzucModal"' in html
+        assert 'js/pages/admin/wms-dorzuc.js' in html
+        assert 'css/components/modals.css' in html
+    assert 'wms-sr-group-add' in desktop
+    assert 'id="wmsMDorzucBtn"' in telefon
