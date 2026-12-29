@@ -1,5 +1,5 @@
 /**
- * WMS — okienko „Dorzuć zamówienie do paczki”.
+ * WMS — okienko „Dorzuć zamówienia do paczki” (jedno albo kilka naraz).
  * Spec: docs/superpowers/specs/2026-12-27-wms-dorzuc-zamowienie-design.md
  *
  * Wspólne dla listy zleceń w WMS, sesji na komputerze i telefonu. Strona woła:
@@ -12,7 +12,7 @@
 (function () {
     'use strict';
 
-    var state = { url: null, toast: null, onDone: null, selected: null, busy: false };
+    var state = { url: null, toast: null, onDone: null, selected: [], ready: [], busy: false };
 
     function el(id) { return document.getElementById(id); }
 
@@ -42,19 +42,44 @@
 
     function setSubmitEnabled() {
         var btn = el('dorzucSubmit');
-        if (btn) btn.disabled = state.busy || !state.selected;
+        if (btn) btn.disabled = state.busy || !state.selected.length;
     }
 
-    function selectItem(orderId) {
-        state.selected = orderId;
+    function plural(n) {
+        if (n === 1) return 'zamówienie';
+        var few = [2, 3, 4].indexOf(n % 10) !== -1 && [12, 13, 14].indexOf(n % 100) === -1;
+        return few ? 'zamówienia' : 'zamówień';
+    }
+
+    // Jedyne miejsce, które rysuje stan zaznaczenia. Kolejność = kolejność na liście
+    // (dopłata trafia na pierwsze zaznaczone zamówienie).
+    function setSelected(ids) {
+        state.selected = state.ready.filter(function (id) { return ids.indexOf(id) !== -1; });
+        var n = state.selected.length;
         el('dorzucList').querySelectorAll('.dorzuc-item').forEach(function (item) {
-            var on = Number(item.getAttribute('data-order-id')) === orderId;
+            var on = state.selected.indexOf(Number(item.getAttribute('data-order-id'))) !== -1;
             item.classList.toggle('is-selected', on);
-            var radio = item.querySelector('input');
-            if (radio) radio.checked = on;
+            item.querySelector('input').checked = on;
         });
-        el('dorzucFields').hidden = false;
+        var all = el('dorzucAll');
+        all.checked = n > 0 && n === state.ready.length;
+        all.indeterminate = n > 0 && n < state.ready.length;
+        el('dorzucAllLabel').textContent = 'Zaznacz wszystkie gotowe (' + state.ready.length + ')';
+        el('dorzucFields').hidden = n === 0;
+        el('dorzucSubmit').textContent = n ? 'Dorzuć ' + n + ' ' + plural(n) : 'Dorzuć do paczki';
         setSubmitEnabled();
+    }
+
+    function toggleItem(orderId, on) {
+        setSelected(on ? state.selected.concat(orderId)
+            : state.selected.filter(function (id) { return id !== orderId; }));
+    }
+
+    function clearOrders() {
+        el('dorzucList').innerHTML = '';
+        el('dorzucAllRow').hidden = true;
+        state.ready = [];
+        setSelected([]);
     }
 
     function buildItem(k) {
@@ -62,12 +87,11 @@
         item.className = 'dorzuc-item' + (k.gotowe ? '' : ' is-disabled');
         item.setAttribute('data-order-id', k.id);
 
-        var radio = document.createElement('input');
-        radio.type = 'radio';
-        radio.name = 'dorzucOrder';
-        radio.value = k.id;
-        radio.disabled = !k.gotowe;
-        item.appendChild(radio);
+        var box = document.createElement('input');
+        box.type = 'checkbox';
+        box.value = k.id;
+        box.disabled = !k.gotowe;
+        item.appendChild(box);
 
         var main = document.createElement('span');
         main.className = 'dorzuc-item-main';
@@ -88,7 +112,7 @@
         item.appendChild(main);
 
         if (k.gotowe) {
-            radio.addEventListener('change', function () { selectItem(k.id); });
+            box.addEventListener('change', function () { toggleItem(k.id, box.checked); });
         }
         return item;
     }
@@ -102,10 +126,7 @@
     // Zamówienia jednej klientki. W paczce zbiorczej woła się po wyborze klientki.
     function renderOrders(klientka) {
         var list = el('dorzucList');
-        list.innerHTML = '';
-        state.selected = null;
-        el('dorzucFields').hidden = true;
-        setSubmitEnabled();
+        clearOrders();
         showInfo('');
         if (!klientka) return;
 
@@ -115,8 +136,10 @@
             return;
         }
         kandydaci.forEach(function (k) { list.appendChild(buildItem(k)); });
-        var gotowe = kandydaci.filter(function (k) { return k.gotowe; });
-        if (gotowe.length === 1) selectItem(gotowe[0].id);
+        state.ready = kandydaci.filter(function (k) { return k.gotowe; })
+            .map(function (k) { return k.id; });
+        el('dorzucAllRow').hidden = state.ready.length < 2;
+        setSelected(state.ready.length === 1 ? state.ready : []);
     }
 
     function render(data) {
@@ -128,7 +151,7 @@
         el('dorzucNumber').textContent = data.request_number || '';
         clients.hidden = true;
         select.innerHTML = '';
-        el('dorzucList').innerHTML = '';
+        clearOrders();
         showInfo('');
 
         if (data.blokada) {
@@ -143,7 +166,7 @@
             return;
         }
 
-        // Kilka klientek: najpierw wybór osoby, potem jej zamówienie.
+        // Kilka klientek: najpierw wybór osoby, potem jej zamówienia.
         el('dorzucCustomer').textContent = ' · paczka zbiorcza';
         var placeholder = document.createElement('option');
         placeholder.value = '';
@@ -169,19 +192,16 @@
         state.url = opts.url;
         state.toast = opts.toast || null;
         state.onDone = opts.onDone || null;
-        state.selected = null;
         state.busy = false;
 
         el('dorzucNumber').textContent = '';
         el('dorzucCustomer').textContent = '';
-        el('dorzucList').innerHTML = '';
+        clearOrders();
         el('dorzucClients').hidden = true;
         el('dorzucInfo').textContent = 'Wczytuję zamówienia klientki…';
         el('dorzucInfo').hidden = false;
-        el('dorzucFields').hidden = true;
         el('dorzucDoplata').value = '';
         el('dorzucPowiadom').checked = true;
-        setSubmitEnabled();
 
         modal.classList.add('active');
         modal.setAttribute('aria-hidden', 'false');
@@ -199,7 +219,7 @@
     }
 
     function submit() {
-        if (!state.selected || state.busy) return;
+        if (!state.selected.length || state.busy) return;
         state.busy = true;
         setSubmitEnabled();
         fetch(state.url, {
@@ -207,7 +227,7 @@
             credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
             body: JSON.stringify({
-                order_id: state.selected,
+                order_ids: state.selected,
                 doplata: el('dorzucDoplata').value,
                 powiadom: el('dorzucPowiadom').checked,
             }),
@@ -216,7 +236,7 @@
             .then(function (data) {
                 state.busy = false;
                 if (!data.success) {
-                    toast(data.message || 'Nie udało się dorzucić zamówienia.', 'error');
+                    toast(data.message || 'Nie udało się dorzucić zamówień.', 'error');
                     setSubmitEnabled();
                     return;
                 }
@@ -227,7 +247,7 @@
             .catch(function () {
                 state.busy = false;
                 setSubmitEnabled();
-                toast('Nie udało się dorzucić zamówienia — sprawdź połączenie.', 'error');
+                toast('Nie udało się dorzucić zamówień — sprawdź połączenie.', 'error');
             });
     }
 
@@ -235,6 +255,10 @@
         if (e.target.closest('[data-dorzuc-close]')) { close(); return; }
         if (e.target.id === 'dorzucModal') { close(); return; }
         if (e.target.closest('#dorzucSubmit')) submit();
+    });
+
+    document.addEventListener('change', function (e) {
+        if (e.target.id === 'dorzucAll') setSelected(e.target.checked ? state.ready : []);
     });
 
     document.addEventListener('keydown', function (e) {

@@ -47,7 +47,7 @@ def maile(monkeypatch):
     wyslane = []
     monkeypatch.setattr(
         EmailManager, 'notify_order_added_to_shipping_request',
-        staticmethod(lambda sr, order, doplata: wyslane.append((sr.id, order.id))))
+        staticmethod(lambda sr, orders, doplata: wyslane.append((sr.id, orders[0].id))))
     monkeypatch.setattr(PushManager, 'notify_cost_added',
                         staticmethod(lambda order, stage, cost: None))
     return wyslane

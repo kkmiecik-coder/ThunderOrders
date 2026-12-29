@@ -192,7 +192,11 @@ def _dolacz_do_sesji(sr, order):
 
     sesje = _aktywne_sesje_zlecenia(sr)
     for sesja in sesje:
-        ostatni = max((so.sort_order or 0 for so in sesja.session_orders), default=-1)
+        # Z bazy, nie z relacji: przy kilku zamówieniach naraz wczytana lista
+        # nie widzi wierszy dodanych przed chwilą i kolejność by się powtórzyła.
+        ostatni = db.session.query(db.func.max(db.func.coalesce(WmsSessionOrder.sort_order, 0))
+                                   ).filter(WmsSessionOrder.session_id == sesja.id).scalar()
+        ostatni = -1 if ostatni is None else ostatni
         db.session.add(WmsSessionOrder(session_id=sesja.id, order_id=order.id,
                                        sort_order=ostatni + 1))
     if sesje:
@@ -298,8 +302,30 @@ def dorzuc_zamowienie(sr, order, doplata=Decimal('0')):
                            sesje=_dolacz_do_sesji(paczka, order))
 
 
-def powiadom_o_dorzuceniu(sr, order, doplata, mail=True):
-    """Mail do klientki (gdy admin zostawił ptaszek) + push o koszcie przy dopłacie.
+def dorzuc_zamowienia(sr, orders, doplata=Decimal('0')):
+    """Dopina kilka zamówień JEDNEJ klientki naraz. Zwraca wspólny WynikDorzucenia.
+
+    Dopłata jest jedna za całość i trafia na pierwsze zamówienie — klientka płaci raz.
+    Pierwszy błąd przerywa wszystko (DorzucanieError); trasa robi wtedy rollback,
+    więc nie dorzuca się nic.
+    """
+    doplata = odczytaj_doplate(doplata)
+    if not orders:
+        raise DorzucanieError('Nie wybrano zamówienia.')
+    if len({o.user_id for o in orders}) > 1:
+        # Każda klientka ma swój mail i swoją dopłatę.
+        raise DorzucanieError('Zaznacz zamówienia tylko jednej klientki naraz.')
+
+    sesje = {}
+    for i, order in enumerate(orders):
+        wynik = dorzuc_zamowienie(sr, order, doplata=doplata if i == 0 else Decimal('0'))
+        sesje.update((s.id, s) for s in wynik.sesje)
+    wynik.sesje = list(sesje.values())
+    return wynik
+
+
+def powiadom_o_dorzuceniu(sr, orders, doplata, mail=True):
+    """Jeden mail do klientki o wszystkich dorzuconych zamówieniach (gdy admin zostawił ptaszek) + push o koszcie przy dopłacie.
 
     Push idzie także bez maila — dopłata to nowa należność, klientka ma ją zobaczyć.
     Błąd powiadomienia nie psuje dorzucenia (jest już zapisane).
@@ -310,11 +336,12 @@ def powiadom_o_dorzuceniu(sr, order, doplata, mail=True):
 
     try:
         if mail:
-            EmailManager.notify_order_added_to_shipping_request(sr, order, doplata)
+            EmailManager.notify_order_added_to_shipping_request(sr, orders, doplata)
     except Exception:
-        current_app.logger.exception('Mail o dorzuceniu zamówienia %s do %s nie poszedł',
-                                     order.order_number, sr.request_number)
+        current_app.logger.exception('Mail o dorzuceniu zamówień %s do %s nie poszedł',
+                                     [o.order_number for o in orders], sr.request_number)
     if doplata > 0:
+        order = orders[0]   # tu zapisana jest dopłata (dorzuc_zamowienia)
         try:
             PushManager.notify_cost_added(order, 'domestic_shipping', float(doplata))
         except Exception:

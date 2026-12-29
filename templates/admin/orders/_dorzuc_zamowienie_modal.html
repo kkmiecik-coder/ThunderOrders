@@ -3,7 +3,7 @@
 <div id="dorzucModal" class="modal-overlay" aria-hidden="true">
     <div class="modal-content modal-sm dorzuc-modal" role="dialog" aria-modal="true" aria-labelledby="dorzucTitle">
         <div class="modal-header">
-            <h2 id="dorzucTitle">Dorzuć zamówienie do paczki</h2>
+            <h2 id="dorzucTitle">Dorzuć zamówienia do paczki</h2>
             <button type="button" class="modal-close" data-dorzuc-close aria-label="Zamknij">&times;</button>
         </div>
         <div class="modal-body">
@@ -13,10 +13,14 @@
                 <select id="dorzucClientSelect" class="dorzuc-input"></select>
             </label>
             <p class="dorzuc-info" id="dorzucInfo" hidden></p>
-            <div class="dorzuc-list" id="dorzucList" role="radiogroup" aria-label="Zamówienia klientki"></div>
+            <label class="dorzuc-check dorzuc-all" id="dorzucAllRow" hidden>
+                <input type="checkbox" id="dorzucAll">
+                <span id="dorzucAllLabel">Zaznacz wszystkie gotowe</span>
+            </label>
+            <div class="dorzuc-list" id="dorzucList" role="group" aria-label="Zamówienia klientki"></div>
             <div class="dorzuc-fields" id="dorzucFields" hidden>
                 <label class="dorzuc-field">
-                    <span class="dorzuc-field-label">Dopłata za wysyłkę (zł)</span>
+                    <span class="dorzuc-field-label">Dopłata za wysyłkę, razem (zł)</span>
                     <input type="text" inputmode="decimal" id="dorzucDoplata" class="dorzuc-input" placeholder="0 — bez dopłaty">
                 </label>
                 <label class="dorzuc-check">

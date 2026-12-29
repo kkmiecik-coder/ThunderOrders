@@ -1178,17 +1178,18 @@ def send_shipping_request_created_email(user_email, user_name, request_number,
 
 
 def send_order_added_to_shipping_request_email(user_email, user_name, request_number,
-                                               order_number, doplata, shipping_requests_url,
+                                               order_numbers, doplata, shipping_requests_url,
                                                log_context=None):
-    """Mail: admin ręcznie dorzucił zamówienie do istniejącej paczki klientki."""
+    """Mail: admin ręcznie dorzucił zamówienia (jedno lub kilka) do paczki klientki."""
+    co = 'zamówienie' if len(order_numbers) == 1 else 'zamówienia'
     return send_email(
         to=user_email,
-        subject=f'Dorzuciłyśmy zamówienie do paczki {request_number} - ThunderOrders',
+        subject=f'Dorzuciłyśmy {co} do paczki {request_number} - ThunderOrders',
         template='shipping_request_order_added',
         log_context=log_context,
         user_name=user_name,
         request_number=request_number,
-        order_number=order_number,
+        order_numbers=order_numbers,
         doplata=doplata,
         shipping_requests_url=shipping_requests_url,
     )
