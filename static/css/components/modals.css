@@ -6737,6 +6737,11 @@ html.pet-rig-rm .pets-window { transition: none; animation: none; }
 /* ============================================
    Modal: Przepisz na inną klientkę (admin/orders/detail)
    ============================================ */
+/* display: flex z klas niżej bije regułę przeglądarki dla [hidden] */
+.transfer-modal [hidden] {
+    display: none;
+}
+
 .transfer-step {
     margin-bottom: 20px;
 }

@@ -1672,7 +1672,7 @@
 
 <!-- Modal: Przepisz na inną klientkę -->
 <div class="modal-overlay" id="transferOrderModal" data-order-id="{{ order.id }}"
-     data-order-number="{{ order.order_number }}">
+     data-order-number="{{ order.order_number }}" data-paid="{{ '%.2f'|format(order.paid_amount or 0) }}">
     <div class="modal-container modal-sm transfer-modal">
         <div class="modal-header">
             <h2>Przepisz na inną klientkę</h2>
@@ -1718,7 +1718,7 @@
                     {% endfor %}
                 </div>
                 <p id="transferWholeInfo" class="transfer-hint" hidden>
-                    Zmieniamy tylko klientkę: numer, data, wpłaty i koszty zostają w tym zamówieniu.
+                    Zmieniamy tylko klientkę: numer, data i koszty zostają w tym zamówieniu.
                     Adres i notatka poprzedniej klientki zostaną usunięte z zamówienia.
                 </p>
             </div>
@@ -1726,7 +1726,7 @@
             <div class="transfer-step">
                 <label class="transfer-toggle" id="transferPaymentRow">
                     <input type="checkbox" id="transferPaymentFollows" checked>
-                    <span>Wpłata idzie razem z kartą</span>
+                    <span id="transferPaymentLabel">Wpłata idzie razem z kartą</span>
                 </label>
                 <p class="transfer-hint" id="transferPaymentHint">
                     Odznacz, jeśli wpłata ma zostać u poprzedniej klientki — nowa klientka zapłaci wtedy od nowa.

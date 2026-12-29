@@ -76,9 +76,44 @@ def _przenies_gift_cards(items, nowa_klientka):
         przydzial.user_id = nowa_klientka.id
 
 
-def przepisz_cale_zamowienie(order, nowa_klientka, admin):
-    """Zmiana klientki „na kopercie”: numer, data, kwoty i wpłaty zostają."""
+def _odlacz_wplaty(order):
+    """Wpłaty poprzedniej klientki przestają liczyć się za to zamówienie.
+
+    Zmieniamy RAZEM potwierdzenia i `paid_amount`: strona płatności patrzy na
+    pierwsze, dashboard na drugie, a ręczne wyzerowanie samej kwoty zostawiało etap
+    „opłacony” i nowa klientka nie mogła zapłacić (EX/4012). Wiersze zostają jako
+    odrzucone, nie skasowane — dowód bywa wspólny dla wielu zamówień.
+    Zwraca opis odłączonych wpłat do komentarza wewnętrznego.
+    """
+    from decimal import Decimal
+
+    etapy = []
+    for conf in order.payment_confirmations:
+        if conf.status != 'approved':
+            continue
+        etapy.append(f'{conf.stage_display_name} {conf.amount:.2f} zł')
+        conf.status = 'rejected'
+        # Powód widzi nowa klientka — bez danych poprzedniej.
+        conf.rejection_reason = 'Zamówienie zostało przepisane na Ciebie — prosimy o wpłatę.'
+    wplacono = Decimal(str(order.paid_amount or 0))
+    order.paid_amount = Decimal('0.00')
+    if not etapy and wplacono <= 0:
+        return ''
+    szczegoly = f' ({", ".join(etapy)})' if etapy else ''
+    return (f' Nowa klientka płaci sama. Do rozliczenia z poprzednią klientką: '
+            f'{wplacono:.2f} zł{szczegoly}.')
+
+
+def przepisz_cale_zamowienie(order, nowa_klientka, admin, wplata_za_karta=True):
+    """Zmiana klientki „na kopercie”: numer, data i kwoty zostają.
+
+    wplata_za_karta=True zostawia wpłaty w zamówieniu (nowa klientka ma opłacone);
+    False odłącza je i nowa klientka płaci od zera.
+    """
     _sprawdz_cel(order, nowa_klientka)
+    if not wplata_za_karta and any(c.status == 'pending' for c in order.payment_confirmations):
+        raise TransferError('Zamówienie ma wpłatę, która czeka na sprawdzenie. '
+                            'Zatwierdź ją albo odrzuć, zanim przepiszesz zamówienie bez wpłaty.')
     poprzednia = order.user
 
     order.user_id = nowa_klientka.id
@@ -93,16 +128,18 @@ def przepisz_cale_zamowienie(order, nowa_klientka, admin):
     for conf in order.payment_confirmations:
         if conf.proof_file:
             conf.proof_hidden_for_client = True
+    opis_wplaty = '' if wplata_za_karta else _odlacz_wplaty(order)
 
     _przenies_gift_cards(order.items, nowa_klientka)
 
     _komentarz(order, admin,
                f'Przepisano całe zamówienie z {_opis_klientki(poprzednia)} '
-               f'na {_opis_klientki(nowa_klientka)}.')
+               f'na {_opis_klientki(nowa_klientka)}.{opis_wplaty}')
     db.session.flush()
 
     return WynikPrzepisania(
         zrodlo=order, cel=order, poprzednia=poprzednia, cale=True,
+        wplata_poszla=bool(wplata_za_karta),
         pozycje=[(i.product_name, i.quantity) for i in order.items],
     )
 
