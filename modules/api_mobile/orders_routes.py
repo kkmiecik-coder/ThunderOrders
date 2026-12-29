@@ -107,13 +107,15 @@ def _serialize_payment_stages(order):
     # E2 — tylko 4-etapowe
     if 'korean_shipping' in keys:
         stages.append(_stage_entry(
-            'korean_shipping', 'E2', _STAGE_LABELS['korean_shipping'], order.proxy_shipping_total,
+            'korean_shipping', 'E2', _STAGE_LABELS['korean_shipping'],
+            order.stage_2_remaining or order.proxy_shipping_total,
             order.stage_2_status, order.can_upload_stage_2,
             order.get_shipping_kr_deadline(), order.stage_2_confirmation))
     # E3 — nie dotyczy on_hand
     if 'customs_vat' in keys:
         stages.append(_stage_entry(
-            'customs_vat', 'E3', _STAGE_LABELS['customs_vat'], order.customs_vat_total,
+            'customs_vat', 'E3', _STAGE_LABELS['customs_vat'],
+            order.stage_3_remaining or order.customs_vat_total,
             order.stage_3_status, order.can_upload_stage_3,
             order.get_customs_vat_deadline(), order.stage_3_confirmation))
     # E4 — zawsze

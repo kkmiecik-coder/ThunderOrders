@@ -57,8 +57,8 @@
                  data-can-upload-stage2="{{ 'true' if order.can_upload_stage_2 else 'false' }}"
                  data-can-upload-stage3="{{ 'true' if order.can_upload_stage_3 else 'false' }}"
                  data-can-upload-stage4="{{ 'true' if order.can_upload_stage_4 else 'false' }}"
-                 data-proxy-shipping-amount="{{ order.proxy_shipping_total }}"
-                 data-customs-vat-amount="{{ order.customs_vat_total }}"
+                 data-proxy-shipping-amount="{{ order.stage_2_remaining or order.proxy_shipping_total }}"
+                 data-customs-vat-amount="{{ order.stage_3_remaining or order.customs_vat_total }}"
                  data-shipping-cost-amount="{{ order.shipping_cost or 0 }}"
                  data-customer-name="{{ ((order.user.first_name or '') ~ ' ' ~ (order.user.last_name or ''))|trim if order.user else '' }}"
                  data-offer-page-name="{{ (order.offer_page.name if order.offer_page else order.offer_page_name) or '' }}"
@@ -146,7 +146,7 @@
                     {% set e2_status = order.stage_2_status %}
                     <div class="pc-payment-row">
                         <span class="pc-payment-label">Wysyłka KR</span>
-                        <span class="pc-payment-amount{% if e2_status == 'approved' %} pc-payment-amount-paid{% endif %}">{{ "%.2f"|format(order.proxy_shipping_cost or 0) }} zł</span>
+                        <span class="pc-payment-amount{% if e2_status == 'approved' %} pc-payment-amount-paid{% endif %}">{{ "%.2f"|format(order.stage_2_remaining or order.proxy_shipping_total) }} zł</span>
                         {% if e2_status == 'approved' %}
                             <span class="pc-stage-badge pc-stage-badge-paid">Opłacone</span>
                         {% elif e2_status == 'pending' %}
@@ -159,6 +159,9 @@
                             <span class="pc-stage-badge pc-stage-badge-locked">Zablokowane</span>
                         {% endif %}
                     </div>
+                    {% if order.stage_2_remaining > 0 and order.stage_2_paid > 0 %}
+                    <div class="pc-surcharge-note">Dopłata · już opłacone {{ "%.2f"|format(order.stage_2_paid) }} zł</div>
+                    {% endif %}
                     {# Deadline płatności za wysyłkę KR #}
                     {% if e2_status in ('none', 'rejected') %}
                     {% set kr_deadline = order.get_shipping_kr_deadline() %}
@@ -184,7 +187,7 @@
                     {% set e3_status = order.stage_3_status %}
                     <div class="pc-payment-row">
                         <span class="pc-payment-label">Cło/VAT</span>
-                        <span class="pc-payment-amount{% if e3_status == 'approved' %} pc-payment-amount-paid{% endif %}">{{ "%.2f"|format(order.customs_vat_sale_cost or 0) }} zł</span>
+                        <span class="pc-payment-amount{% if e3_status == 'approved' %} pc-payment-amount-paid{% endif %}">{{ "%.2f"|format(order.stage_3_remaining or order.customs_vat_total) }} zł</span>
                         {% if e3_status == 'approved' %}
                             <span class="pc-stage-badge pc-stage-badge-paid">Opłacone</span>
                         {% elif e3_status == 'pending' %}
@@ -197,6 +200,9 @@
                             <span class="pc-stage-badge pc-stage-badge-locked">Zablokowane</span>
                         {% endif %}
                     </div>
+                    {% if order.stage_3_remaining > 0 and order.stage_3_paid > 0 %}
+                    <div class="pc-surcharge-note">Dopłata · już opłacone {{ "%.2f"|format(order.stage_3_paid) }} zł</div>
+                    {% endif %}
                     {# Deadline płatności za Cło/VAT #}
                     {% if e3_status in ('none', 'rejected') %}
                     {% set customs_deadline = order.get_customs_vat_deadline() %}

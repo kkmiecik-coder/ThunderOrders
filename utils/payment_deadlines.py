@@ -208,3 +208,23 @@ def po_zmianie_terminow(zmiany: list[tuple[str, Iterable[int], datetime]]) -> in
     if messages:
         send_email_batch(messages)
     return len(messages)
+
+
+def ponow_przypomnienia_o_doplacie(etap, order_ids):
+    """Kasuje logi przypomnień „przed terminem” etapu, w którym doszła dopłata.
+
+    Klientka mogła dostać przypomnienie o pierwszej części (np. wysyłka wcześniejszej
+    partii) — bez skasowania logu cron uznałby, że o dopłacie też już przypomniał.
+    Nie commituje: działa w transakcji, która zmienia koszt.
+    """
+    from modules.offers.reminder_models import PaymentReminderConfig, PaymentReminderLog
+
+    if not order_ids:
+        return
+    reguly = [rid for (rid,) in db.session.query(PaymentReminderConfig.id).filter_by(
+        reminder_type='before_deadline')]
+    PaymentReminderLog.query.filter(
+        PaymentReminderLog.order_id.in_(order_ids),
+        PaymentReminderLog.stage == etap,
+        PaymentReminderLog.config_id.in_(reguly),
+    ).delete(synchronize_session=False)

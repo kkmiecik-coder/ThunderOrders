@@ -698,15 +698,18 @@ def payment_confirmation_register(order_id):
     # Zatwierdzona płatność klienta jest nietykalna — jej nadpisanie skasowałoby
     # dowód wpłaty i podwoiło paid_amount. Korekta idzie ścieżką odrzucenia.
     #
-    # Wyjątek: E4 dopuszcza DOPŁATĘ. Gdy koszt wysyłki wzrósł po zaksięgowaniu
+    # Wyjątek: E2–E4 dopuszczają DOPŁATĘ. Gdy koszt wzrósł po zaksięgowaniu
     # wpłaty, etap ma zatwierdzone potwierdzenie, a mimo to nie jest rozliczony —
     # blokada po samym statusie zamykała wtedy jedyną drogę domknięcia zlecenia
     # (klient też nie mógł dopłacić). Powstaje NOWY wiersz na różnicę, stary
     # dowód zostaje nietknięty.
     if existing and existing.is_approved:
-        doplata_e4 = (stage == 'domestic_shipping'
-                      and not order.is_domestic_shipping_settled)
-        if not doplata_e4:
+        pozostalo = {
+            'korean_shipping': order.stage_2_remaining,
+            'customs_vat': order.stage_3_remaining,
+            'domestic_shipping': order.stage_4_remaining,
+        }.get(stage, 0)
+        if pozostalo <= 0:
             return jsonify({
                 'success': False,
                 'message': (f'Etap „{stage}" jest już opłacony. Aby skorygować, '
