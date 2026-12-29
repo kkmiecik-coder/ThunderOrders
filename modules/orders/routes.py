@@ -1078,7 +1078,7 @@ def admin_update_order_field(order_id):
             if (field == 'customs_vat_sale_cost'
                     and old_value is not None and old_value > 0
                     and (value is None or value == 0)
-                    and order.stage_3_status in ('approved', 'pending')):
+                    and order.has_customs_vat_payment):
                 return jsonify({
                     'success': False,
                     'message': (f'Nie można wyzerować Cła/VAT — zamówienie '
@@ -1158,9 +1158,13 @@ def admin_update_order_field(order_id):
                 'shipping_cost': 'domestic_shipping'
             }
             cost_type = cost_type_map[field]
-            EmailManager.notify_cost_added(order, cost_type, float(value))
-            from utils.push_manager import PushManager
-            PushManager.notify_cost_added(order, cost_type, float(value))
+            # Kto opłacił już część wysyłki z Korei lub cła, dostaje kwotę dopłaty.
+            kwota = {'proxy_shipping': order.stage_2_remaining,
+                     'customs_vat': order.stage_3_remaining}.get(cost_type, value)
+            if kwota > 0:
+                EmailManager.notify_cost_added(order, cost_type, float(kwota))
+                from utils.push_manager import PushManager
+                PushManager.notify_cost_added(order, cost_type, float(kwota))
 
         return jsonify(response_data)
 

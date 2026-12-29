@@ -2424,6 +2424,19 @@
     /* Pasek akcji masowych na mobile: css/components/bulk-toolbar.css */
 }
 
+/* ===== Dopłata (część etapu już opłacona) ===== */
+
+.pc-surcharge-note {
+    padding: 0 14px 4px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #64748b;
+}
+
+[data-theme="dark"] .pc-surcharge-note {
+    color: rgba(255, 255, 255, 0.6);
+}
+
 /* ===== Payment Deadline Row ===== */
 
 .pc-deadline-row {

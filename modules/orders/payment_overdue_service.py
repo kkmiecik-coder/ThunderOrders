@@ -16,14 +16,14 @@ STAGE_DEFINITIONS = {
     'shipping_kr': {
         'label': 'Płatność za wysyłkę z Korei',
         'status': lambda order: order.stage_2_status,
-        'amount': lambda order: order.proxy_shipping_cost,
+        'amount': lambda order: order.stage_2_remaining,
         'deadline': lambda order: order.get_shipping_kr_deadline(),
         'applies': lambda order: order.payment_stages == 4,
     },
     'customs_vat': {
         'label': 'Cło/VAT',
         'status': lambda order: order.stage_3_status,
-        'amount': lambda order: order.customs_vat_sale_cost,
+        'amount': lambda order: order.stage_3_remaining,
         'deadline': lambda order: order.get_customs_vat_deadline(),
         'applies': lambda order: order.has_customs_vat_stage,
     },
@@ -88,7 +88,7 @@ def _load_active_orders_preloaded():
     inaczej to N+1 zapytań (2000+ zamówień x kilka lazy-loadów w
     get_order_overdue_stages = kilkanaście tysięcy zapytań, kilkanaście
     sekund na dashboardzie admina). Ustawia `_cached_poland_items`
-    i `_cached_payment_confirmations` na każdym zamówieniu.
+    `_cached_payment_confirmations` i `_cached_stage_paid` na każdym zamówieniu.
     """
     from sqlalchemy.orm import joinedload, selectinload
     from modules.orders.models import Order, ShippingRequestOrder, PaymentConfirmation
@@ -103,6 +103,7 @@ def _load_active_orders_preloaded():
     order_ids = [order.id for order in orders]
     poland_items_by_order_id = {}
     confirmations_by_order_id = {}
+    paid_by_order_id = {}  # {order_id: {etap: suma zatwierdzonych}} — dopłaty E2/E3
     if order_ids:
         links = (
             PolandOrderItemOrder.query
@@ -126,10 +127,14 @@ def _load_active_orders_preloaded():
             # dopłatę, więc potwierdzeń bywa kilka, a setdefault zostawiał tu
             # najstarsze i serwis zaległości pokazywałby stan sprzed korekty.
             confirmations_by_order_id.setdefault(conf.order_id, {})[conf.payment_stage] = conf
+            if conf.status == 'approved':
+                wplaty = paid_by_order_id.setdefault(conf.order_id, {})
+                wplaty[conf.payment_stage] = wplaty.get(conf.payment_stage, 0) + conf.amount
 
     for order in orders:
         order._cached_poland_items = poland_items_by_order_id.get(order.id, [])
         order._cached_payment_confirmations = confirmations_by_order_id.get(order.id, {})
+        order._cached_stage_paid = paid_by_order_id.get(order.id, {})
     return orders
 
 

@@ -339,19 +339,21 @@ def _przenies_wplaty(order, nowe, udzialy):
         udzial = udzialy.get(etap, Decimal('0'))
         if udzial <= 0:
             continue
-        conf = order.payment_confirmations.filter_by(payment_stage=etap, status='approved').first()
-        if conf is None:
-            continue
-        ruch = _przytnij(udzial, conf.amount)
-        if ruch <= 0:
-            continue
-        conf.amount = _q(conf.amount) - ruch
-        order.paid_amount = max(Decimal('0.00'), _q(order.paid_amount) - ruch)
-        db.session.add(PaymentConfirmation(
-            order_id=nowe.id, payment_stage=etap, amount=ruch, status='approved',
-            payment_method_id=conf.payment_method_id, proof_file=None,
-            uploaded_at=conf.uploaded_at))
-        nowe.paid_amount = _q(nowe.paid_amount) + ruch
+        # Etap bywa opłacony kilkoma wpłatami (dopłata) — bierzemy od najnowszej.
+        wplaty = (order.payment_confirmations.filter_by(payment_stage=etap, status='approved')
+                  .order_by(PaymentConfirmation.id.desc()).all())
+        for conf in wplaty:
+            ruch = _przytnij(udzial, conf.amount)
+            if ruch <= 0:
+                continue
+            udzial -= ruch
+            conf.amount = _q(conf.amount) - ruch
+            order.paid_amount = max(Decimal('0.00'), _q(order.paid_amount) - ruch)
+            db.session.add(PaymentConfirmation(
+                order_id=nowe.id, payment_stage=etap, amount=ruch, status='approved',
+                payment_method_id=conf.payment_method_id, proof_file=None,
+                uploaded_at=conf.uploaded_at))
+            nowe.paid_amount = _q(nowe.paid_amount) + ruch
 
 
 def _przenies_powiazania_partii(order, nowe, sztuki_na_produkt):

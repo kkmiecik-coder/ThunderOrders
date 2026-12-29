@@ -778,7 +778,7 @@ class Order(db.Model):
                 e2_due = Decimal(str(self.proxy_shipping_cost)) if self.proxy_shipping_cost else Decimal('0.00')
                 e2_status = self.stage_2_status or 'none'
                 e2_conf = self.stage_2_confirmation
-                e2_paid = e2_conf.amount if e2_conf and e2_conf.is_approved else Decimal('0.00')
+                e2_paid = self.stage_2_paid if e2_conf else Decimal('0.00')
                 e2_icon = status_icons.get(e2_status, default_icon)
                 stages_info.append(f"E2 Wysy\u0142ka KR: {e2_icon} {e2_paid} / {e2_due} z\u0142")
                 statuses.append(e2_status)
@@ -788,7 +788,7 @@ class Order(db.Model):
                 e3_due = Decimal(str(self.customs_vat_sale_cost)) if self.customs_vat_sale_cost else Decimal('0.00')
                 e3_status = self.stage_3_status
                 e3_conf = self.stage_3_confirmation
-                e3_paid = e3_conf.amount if e3_conf and e3_conf.is_approved else Decimal('0.00')
+                e3_paid = self.stage_3_paid if e3_conf else Decimal('0.00')
                 e3_icon = status_icons.get(e3_status, default_icon)
                 stages_info.append(f"E3 C\u0142o/VAT: {e3_icon} {e3_paid} / {e3_due} z\u0142")
                 statuses.append(e3_status)
@@ -964,6 +964,44 @@ class Order(db.Model):
 
         return True
 
+    # === E2/E3: rozliczenie po KWOCIE ===
+    #
+    # Zamówienie z produktami z kilku partii dostaje koszt wysyłki z Korei i cło
+    # w częściach. Gdy pierwsza część jest już opłacona, należność rośnie, a klient
+    # dopłaca RÓŻNICĘ osobnym potwierdzeniem — dlatego liczy się suma zatwierdzonych
+    # wpłat, a nie to, czy zatwierdzona wpłata istnieje (PO/3059).
+
+    def _stage_paid(self, stage):
+        from decimal import Decimal
+        if hasattr(self, '_cached_stage_paid'):
+            return self._cached_stage_paid.get(stage, Decimal('0.00'))
+        suma = db.session.query(func.coalesce(func.sum(PaymentConfirmation.amount), 0)).filter(
+            PaymentConfirmation.order_id == self.id,
+            PaymentConfirmation.payment_stage == stage,
+            PaymentConfirmation.status == 'approved',
+        ).scalar()
+        return Decimal(str(suma or 0))
+
+    def _stage_remaining(self, stage, due):
+        from decimal import Decimal
+        return max(Decimal('0.00'), due - self._stage_paid(stage))
+
+    def _stage_status_by_amount(self, conf, stage, due):
+        """Status etapu z uwzględnieniem niedopłaty.
+
+        Zatwierdzona wpłata mniejsza od należności daje 'none' — etap znów jest do
+        zapłaty (na kwotę pozostałą) i wraca do terminów, przypomnień i zaległości.
+        Odrzucona dopłata przestaje przeszkadzać, gdy reszta wpłat pokrywa należność.
+        """
+        if not conf:
+            return 'none'
+        if conf.status == 'approved':
+            return 'none' if self._stage_remaining(stage, due) > 0 else 'approved'
+        if conf.status == 'rejected':
+            paid = self._stage_paid(stage)
+            return 'approved' if paid > 0 and paid >= due else 'rejected'
+        return conf.status
+
     # === E2: Wysyłka z Korei (TYLKO dla 4-płatnościowych) ===
 
     @property
@@ -973,10 +1011,11 @@ class Order(db.Model):
             return None
         if hasattr(self, '_cached_payment_confirmations'):
             return self._get_cached_confirmation('korean_shipping')
+        # NAJNOWSZY wiersz — etap dopuszcza dopłatę (patrz stage_4_confirmation).
         return PaymentConfirmation.query.filter_by(
             order_id=self.id,
             payment_stage='korean_shipping'
-        ).first()
+        ).order_by(PaymentConfirmation.id.desc()).first()
 
     @property
     def stage_2_name(self):
@@ -990,10 +1029,18 @@ class Order(db.Model):
         """Status E2: None (nie dotyczy) / none/pending/approved/rejected"""
         if self.payment_stages != 4:
             return None  # Dla 3-płatnościowych E2 nie istnieje
-        conf = self.stage_2_confirmation
-        if not conf:
-            return 'none'
-        return conf.status
+        return self._stage_status_by_amount(self.stage_2_confirmation, 'korean_shipping',
+                                            self.proxy_shipping_total)
+
+    @property
+    def stage_2_paid(self):
+        """Suma ZATWIERDZONYCH wpłat za E2 (wysyłka z Korei)."""
+        return self._stage_paid('korean_shipping')
+
+    @property
+    def stage_2_remaining(self):
+        """Ile jeszcze zostało do zapłaty za E2. Nigdy ujemne (nadpłata = 0)."""
+        return self._stage_remaining('korean_shipping', self.proxy_shipping_total)
 
     # === E3: Cło/VAT (ZAWSZE — dla obu typów) ===
 
@@ -1002,10 +1049,11 @@ class Order(db.Model):
         """E3: Cło/VAT — dla obu typów zamówień"""
         if hasattr(self, '_cached_payment_confirmations'):
             return self._get_cached_confirmation('customs_vat')
+        # NAJNOWSZY wiersz — etap dopuszcza dopłatę (patrz stage_4_confirmation).
         return PaymentConfirmation.query.filter_by(
             order_id=self.id,
             payment_stage='customs_vat'
-        ).first()
+        ).order_by(PaymentConfirmation.id.desc()).first()
 
     @property
     def stage_3_name(self):
@@ -1015,10 +1063,27 @@ class Order(db.Model):
     @property
     def stage_3_status(self):
         """Status E3: none/pending/approved/rejected"""
-        conf = self.stage_3_confirmation
-        if not conf:
-            return 'none'
-        return conf.status
+        return self._stage_status_by_amount(self.stage_3_confirmation, 'customs_vat',
+                                            self.customs_vat_total)
+
+    @property
+    def stage_3_paid(self):
+        """Suma ZATWIERDZONYCH wpłat za E3 (cło/VAT)."""
+        return self._stage_paid('customs_vat')
+
+    @property
+    def stage_3_remaining(self):
+        """Ile jeszcze zostało do zapłaty za E3. Nigdy ujemne (nadpłata = 0)."""
+        return self._stage_remaining('customs_vat', self.customs_vat_total)
+
+    @property
+    def has_customs_vat_payment(self):
+        """Czy klient wpłacił cokolwiek za cło (zatwierdzone) albo czeka na weryfikację.
+
+        Do blokad „nie zeruj opłaconego cła”. Nie da się tu użyć stage_3_status:
+        przy niedopłacie pokazuje 'none', choć część pieniędzy już jest u nas.
+        """
+        return self.stage_3_status == 'pending' or self.stage_3_paid > 0
 
     # === E4: Wysyłka lokalna PL (ZAWSZE — dla obu typów) ===
 
@@ -1057,9 +1122,7 @@ class Order(db.Model):
             return False
         if self.stage_2_status in ['approved', 'pending']:
             return False
-        if not self.proxy_shipping_cost or self.proxy_shipping_cost <= 0:
-            return False
-        return True
+        return self.stage_2_remaining > 0
 
     @property
     def can_upload_stage_3(self):
@@ -1068,9 +1131,7 @@ class Order(db.Model):
             return False
         if self.stage_3_status in ['approved', 'pending']:
             return False
-        if not self.customs_vat_sale_cost or self.customs_vat_sale_cost <= 0:
-            return False
-        return True
+        return self.stage_3_remaining > 0
 
     @property
     def stage_4_paid(self):
@@ -1152,7 +1213,8 @@ class Order(db.Model):
         on_hand                → True (etap nie dotyczy).
         NULL (nie ustalono)    → False — blokuje do czasu decyzji admina w modalu Cło/VAT.
         0 (ustalono bez cła)   → True.
-        > 0                    → True dopiero gdy stage_3_status == 'approved'
+        > 0                    → True dopiero gdy stage_3_status == 'approved', czyli
+                                 zatwierdzone wpłaty pokrywają CAŁĄ kwotę
                                  ('pending'/'rejected'/'none' nie wystarczają).
         """
         if self.order_type == 'on_hand':
@@ -1221,26 +1283,32 @@ class Order(db.Model):
 
         Przy kilku partiach (różne produkty tego zamówienia trafiły do różnych
         wysyłek) zwraca NAJWCZEŚNIEJSZY z ich terminów — ten wymaga uwagi
-        pierwszy.
+        pierwszy. Wyjątek: klient opłacił już wcześniejszą partię i została mu
+        dopłata za późniejszą — wtedy NAJPÓŹNIEJSZY, bo stary termin minął, zanim
+        dopłata w ogóle powstała, i od razu zrobiłby z niej zaległość.
         """
         deadlines = [
             item.poland_order.payment_deadline
             for item in self._get_poland_items()
             if item.poland_order and item.poland_order.status != 'anulowane' and item.poland_order.payment_deadline
         ]
-        return min(deadlines) if deadlines else None
+        if not deadlines:
+            return None
+        return max(deadlines) if self.stage_2_paid > 0 else min(deadlines)
 
     def get_customs_vat_deadline(self):
         """Get payment deadline for E3 (Customs/VAT) from PolandOrder.
 
-        Patrz get_shipping_kr_deadline — ta sama zasada najwcześniejszego terminu.
+        Patrz get_shipping_kr_deadline — ta sama zasada (przy dopłacie najpóźniejszy).
         """
         deadlines = [
             item.poland_order.customs_payment_deadline
             for item in self._get_poland_items()
             if item.poland_order and item.poland_order.status != 'anulowane' and item.poland_order.customs_payment_deadline
         ]
-        return min(deadlines) if deadlines else None
+        if not deadlines:
+            return None
+        return max(deadlines) if self.stage_3_paid > 0 else min(deadlines)
 
     def get_shipping_pl_deadline(self):
         """Get payment deadline for E4 (Domestic shipping) from ShippingRequest."""

@@ -38,15 +38,15 @@ def order_stage_keys(order):
 def stage_amount(order, stage):
     """Autorytatywna kwota etapu (przeniesione 1:1 z webowej pętli, l. 351-358).
 
-    E4 zwraca kwotę POZOSTAŁĄ do zapłaty, nie pełną należność: gdy koszt wysyłki
-    wzrósł po zaksięgowaniu wpłaty, klient dopłaca różnicę, a nie całość drugi
-    raz (inaczej `paid_amount` urósłby o zawyżoną kwotę). Pozostałe etapy mają
-    jedno potwierdzenie na całość i zostają bez zmian.
+    E2–E4 zwracają kwotę POZOSTAŁĄ do zapłaty, nie pełną należność: gdy koszt
+    wzrósł po zaksięgowaniu wpłaty (korekta, kolejna partia z Korei), klient dopłaca
+    różnicę, a nie całość drugi raz (inaczej `paid_amount` urósłby o zawyżoną kwotę).
+    Produkt ma jedno potwierdzenie na całość.
     """
     return {
         'product': order.effective_total,
-        'korean_shipping': order.proxy_shipping_total,
-        'customs_vat': order.customs_vat_total,
+        'korean_shipping': order.stage_2_remaining,
+        'customs_vat': order.stage_3_remaining,
         'domestic_shipping': order.stage_4_remaining,
     }[stage]
 
@@ -108,14 +108,14 @@ def record_bulk_payment_proofs(user, order_stages, saved_filename, payment_metho
                 order_id=order.id, payment_stage=stage
             ).order_by(PaymentConfirmation.id.desc()).first()
             if existing and existing.is_approved:
-                # E4 dopuszcza DOPŁATĘ: należność potrafi wzrosnąć po
-                # zaksięgowaniu wpłaty (korekta wyceny, nowa droższa przesyłka),
+                # E2–E4 dopuszczają DOPŁATĘ: należność potrafi wzrosnąć po
+                # zaksięgowaniu wpłaty (korekta wyceny, kolejna partia z Korei),
                 # a klient nie ma wtedy jak dopłacić, jeśli traktujemy etap jako
                 # zamknięty. Powstaje NOWY wiersz na różnicę — nadpisanie
                 # zatwierdzonego skasowałoby dowód i zawyżyło paid_amount.
-                # Pozostałe etapy mają jedno potwierdzenie na całość: dla nich
-                # zostaje defensywny skip (P2).
-                if stage != 'domestic_shipping' or amount <= 0:
+                # Produkt ma jedno potwierdzenie na całość: dla niego zostaje
+                # defensywny skip (P2).
+                if stage == 'product' or amount <= 0:
                     continue
                 existing = None
             if existing:

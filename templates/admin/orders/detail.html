@@ -1068,7 +1068,7 @@
                     <span class="admin-pay__label">Dostawa Proxy</span>
                     {% if s2_status %}
                     <span class="admin-pay__badge admin-pay__badge--{{ s2_status }}">
-                        {% if s2_status == 'none' %}Brak{% elif s2_status == 'pending' %}Weryfikacja{% elif s2_status == 'approved' %}Zatwierdzona{% elif s2_status == 'rejected' %}Odrzucona{% endif %}
+                        {% if s2_status == 'none' %}{% if order.stage_2_paid > 0 %}Dopłata{% else %}Brak{% endif %}{% elif s2_status == 'pending' %}Weryfikacja{% elif s2_status == 'approved' %}Zatwierdzona{% elif s2_status == 'rejected' %}Odrzucona{% endif %}
                     </span>
                     {% endif %}
                     <span class="admin-pay__amount">
@@ -1082,7 +1082,7 @@
                     <button type="button" class="admin-pay__register js-register-payment"
                             data-stage="korean_shipping"
                             data-stage-label="Dostawa Proxy"
-                            data-amount="{{ "%.2f"|format(order.proxy_shipping_total) }}"
+                            data-amount="{{ "%.2f"|format(order.stage_2_remaining) }}"
                             title="Zarejestruj wpłatę przyjętą poza systemem (gotówka, przelew)">
                         <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1v22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
                     </button>
@@ -1102,7 +1102,7 @@
                     <span class="admin-pay__label">CŁO/VAT</span>
                     {% if s3_status %}
                     <span class="admin-pay__badge admin-pay__badge--{{ s3_status }}">
-                        {% if s3_status == 'none' %}Brak{% elif s3_status == 'pending' %}Weryfikacja{% elif s3_status == 'approved' %}Zatwierdzona{% elif s3_status == 'rejected' %}Odrzucona{% endif %}
+                        {% if s3_status == 'none' %}{% if order.stage_3_paid > 0 %}Dopłata{% else %}Brak{% endif %}{% elif s3_status == 'pending' %}Weryfikacja{% elif s3_status == 'approved' %}Zatwierdzona{% elif s3_status == 'rejected' %}Odrzucona{% endif %}
                     </span>
                     {% endif %}
                     <span class="admin-pay__amount">
@@ -1116,7 +1116,7 @@
                     <button type="button" class="admin-pay__register js-register-payment"
                             data-stage="customs_vat"
                             data-stage-label="CŁO/VAT"
-                            data-amount="{{ "%.2f"|format(order.customs_vat_total) }}"
+                            data-amount="{{ "%.2f"|format(order.stage_3_remaining) }}"
                             title="Zarejestruj wpłatę przyjętą poza systemem (gotówka, przelew)">
                         <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1v22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
                     </button>
@@ -1164,8 +1164,8 @@
                 {# --- Total (offer) --- #}
                 {% set remaining =
                     (order.effective_total if order.product_payment_status != 'approved' else 0)
-                    + (order.proxy_shipping_total if (order.payment_stages == 4 and order.stage_2_status != 'approved' and order.proxy_shipping_total > 0) else 0)
-                    + (order.customs_vat_total if (order.stage_3_status != 'approved' and order.customs_vat_total > 0) else 0)
+                    + (order.stage_2_remaining if (order.payment_stages == 4 and order.stage_2_status != 'approved' and order.proxy_shipping_total > 0) else 0)
+                    + (order.stage_3_remaining if (order.stage_3_status != 'approved' and order.customs_vat_total > 0) else 0)
                     + ((order.shipping_cost) if (order.stage_4_status != 'approved' and order.shipping_cost and order.shipping_cost > 0) else 0)
                 %}
                 <div class="admin-pay__total">

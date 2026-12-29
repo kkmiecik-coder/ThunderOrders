@@ -3784,10 +3784,10 @@ def delete_poland_order(id):
                 if not client_order:
                     continue
                 # Reset proxy_shipping_cost jeśli klient nie wgrał potwierdzenia (none/rejected)
-                if client_order.stage_2_status in (None, 'none', 'rejected'):
+                if client_order.stage_2_status in (None, 'none', 'rejected') and client_order.stage_2_paid <= 0:
                     client_order.proxy_shipping_cost = 0
                 # Reset customs_vat_sale_cost jeśli klient nie wgrał potwierdzenia (none/rejected)
-                if client_order.stage_3_status in ('none', 'rejected'):
+                if client_order.stage_3_status in ('none', 'rejected') and client_order.stage_3_paid <= 0:
                     client_order.customs_vat_sale_cost = 0
 
         produkty_partii = {i.product_id for i in poland_order.items if i.product_id}
@@ -4611,6 +4611,7 @@ def _distribute_proxy_shipping_to_client_orders(product_shipping_costs):
     alloc_by_product = {pid: _allocate_product_shipping_fifo(pid) for pid in pids}
 
     updated_orders = {}
+    doplacajacy = []
     for order in affected_orders:
         new_total = Decimal('0')
         counted = set()
@@ -4622,12 +4623,17 @@ def _distribute_proxy_shipping_to_client_orders(product_shipping_costs):
             new_total += alloc_by_product.get(pid, {}).get(order.id, Decimal('0'))
         old_cost = float(order.proxy_shipping_cost) if order.proxy_shipping_cost else 0
         order.proxy_shipping_cost = new_total
+        if new_total > Decimal(str(old_cost)) and order.stage_2_paid > 0:
+            doplacajacy.append(order.id)
         updated_orders[order.id] = {'old': old_cost, 'new': float(new_total)}
 
     # Kolejka partii mogła się zmienić razem z kosztami — odśwież przypięcia
     # (terminy płatności zamówień idą za przypięciami). Kwot nie rusza.
     from modules.products.poland_links import odswiez_przypiecia_produktow
     odswiez_przypiecia_produktow(affected_product_ids)
+
+    from utils.payment_deadlines import ponow_przypomnienia_o_doplacie
+    ponow_przypomnienia_o_doplacie('shipping_kr', doplacajacy)
 
     return updated_orders
 
@@ -4636,6 +4642,11 @@ def _distribute_customs_vat_to_client_orders(product_customs_percentages):
     """
     Oblicza CŁO/VAT od ceny SPRZEDAŻY i zapisuje na zamówieniach klientów.
     product_customs_percentages: dict {product_id: Decimal percentage}
+
+    Przelicza PEŁNE cło zamówienia: produkty z bieżącej partii wg podanych stawek,
+    pozostałe wg stawek zapisanych wcześniej na ich partiach. Dzięki temu cło z kolejnej
+    partii DODAJE się do poprzedniego (dawniej je zastępowało, choć bywało już
+    opłacone), a ponowny zapis tej samej partii niczego nie dubluje.
     """
     from modules.orders.models import Order, OrderItem
     from decimal import Decimal
@@ -4645,6 +4656,18 @@ def _distribute_customs_vat_to_client_orders(product_customs_percentages):
 
     product_ids = list(product_customs_percentages.keys())
 
+    # Stawki z wcześniejszych partii; rosnąco po dacie, więc wygrywa najnowsza.
+    stawki = {
+        pid: Decimal(str(stawka)) for pid, stawka in
+        db.session.query(PolandOrderItem.product_id, PolandOrderItem.customs_vat_percentage)
+        .join(PolandOrder, PolandOrderItem.poland_order_id == PolandOrder.id)
+        .filter(PolandOrder.status != 'anulowane',
+                PolandOrderItem.product_id.isnot(None),
+                PolandOrderItem.customs_vat_percentage.isnot(None))
+        .order_by(PolandOrder.created_at, PolandOrder.id, PolandOrderItem.id)
+    }
+    stawki.update(product_customs_percentages)
+
     # Znajdź exclusive zamówienia klientów (nie anulowane)
     client_orders = Order.query.filter(
         Order.offer_page_id.isnot(None),
@@ -4652,13 +4675,14 @@ def _distribute_customs_vat_to_client_orders(product_customs_percentages):
     ).all()
 
     updated_customs = {}
+    doplacajacy = []
     for order in client_orders:
         customs_total = Decimal('0')
         has_match = False
         for item in order.items:
-            if item.product_id not in product_ids:
+            percentage = stawki.get(item.product_id)
+            if percentage is None:
                 continue
-            percentage = product_customs_percentages[item.product_id]
             qty = item.quantity
             if item.fulfilled_quantity is not None and item.fulfilled_quantity < item.quantity:
                 qty = item.fulfilled_quantity
@@ -4669,7 +4693,8 @@ def _distribute_customs_vat_to_client_orders(product_customs_percentages):
             # I ma cenę, żeby zwykła korekta stawki nie kasowała kwot na pozycjach
             # niezrealizowanych ani przez pozycję gratisową (cena 0), od której
             # i tak nie naliczamy nic (decyzja właścicielki).
-            if percentage == 0 or (item.price and qty > 0):
+            if item.product_id in product_customs_percentages and (
+                    percentage == 0 or (item.price and qty > 0)):
                 has_match = True
             if percentage > 0 and item.price and qty > 0:
                 sale_value = Decimal(str(item.price)) * qty
@@ -4681,9 +4706,15 @@ def _distribute_customs_vat_to_client_orders(product_customs_percentages):
                 'new': float(customs_total)
             }
             order.customs_vat_sale_cost = customs_total
+            if (customs_total > Decimal(str(updated_customs[order.id]['old']))
+                    and order.stage_3_paid > 0):
+                doplacajacy.append(order.id)
 
     from modules.products.poland_links import odswiez_przypiecia_produktow
     odswiez_przypiecia_produktow(product_ids)
+
+    from utils.payment_deadlines import ponow_przypomnienia_o_doplacie
+    ponow_przypomnienia_o_doplacie('customs_vat', doplacajacy)
 
     return updated_customs
 
@@ -4695,7 +4726,8 @@ def _notify_distributed_costs(distributed, cost_type):
     distributed: dict {order_id: {'old': float, 'new': float}} z funkcji
     _distribute_*. Powiadamiamy tylko zamówienia ze zmienionym kosztem > 0 —
     przeliczniki są idempotentne i przy kolejnej partii dotykają też zamówień,
-    których koszt się nie zmienił (tych nie spamujemy).
+    których koszt się nie zmienił (tych nie spamujemy). Kto opłacił już część
+    (wcześniejsza partia), dostaje kwotę DOPŁATY, nie całego kosztu.
     Wywoływać PO commit; błąd powiadomień nie może wywrócić endpointu.
     """
     from modules.orders.models import Order
@@ -4713,7 +4745,15 @@ def _notify_distributed_costs(distributed, cost_type):
         return
 
     orders = Order.query.filter(Order.id.in_(changed_ids)).all()
-    orders_costs = [(order, distributed[order.id]['new']) for order in orders]
+    orders_costs = []
+    for order in orders:
+        if cost_type == 'customs_vat':
+            zaplacono = order.stage_3_paid
+        else:
+            zaplacono = order.stage_2_paid
+        kwota = round(distributed[order.id]['new'] - float(zaplacono), 2)
+        if kwota > 0:
+            orders_costs.append((order, kwota))
 
     try:
         EmailManager.notify_costs_added_bulk(orders_costs, cost_type)
@@ -5339,7 +5379,7 @@ def update_poland_customs_vat():
         for oid, costs in distributed_customs.items():
             if costs['old'] > 0 and costs['new'] == 0:
                 client_order = db.session.get(ClientOrder, oid)
-                if client_order and client_order.stage_3_status in ('approved', 'pending'):
+                if client_order and client_order.has_customs_vat_payment:
                     blocked.append(client_order.order_number)
         if blocked:
             db.session.rollback()
