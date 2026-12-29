@@ -56,3 +56,13 @@ klientki o nowy formularz.
   status paczki = najmniej zaawansowany ze źródeł; spakowana paczka wraca do pakowania razem ze
   źródłami (jak „Zabierz do WMS”).
 - Mail i push idą do klientki dorzuconego zamówienia, z numerem JEJ zlecenia (tego, które widzi w panelu).
+
+## Rozszerzenie 2026-12-29: kilka zamówień naraz (v64)
+
+Zaakceptowane przez Karolinę 2026-12-29 (jedno po drugim dawało osobny mail za każde zamówienie).
+
+- Okienko: pola wyboru zamiast kółek, „Zaznacz wszystkie gotowe”, przycisk z liczbą.
+- POST przyjmuje `order_ids` (stare `order_id` nadal działa). Wszystko albo nic.
+- Jedna dopłata za całość, zapisana na pierwszym zaznaczonym zamówieniu z listy.
+- Jeden mail z listą zamówień i najwyżej jeden push o dopłacie.
+- Paczka zbiorcza: jedno dorzucenie = zamówienia jednej klientki.

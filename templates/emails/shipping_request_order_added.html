@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dorzuciłyśmy zamówienie do Twojej paczki - ThunderOrders</title>
+    <title>Dorzuciłyśmy {{ 'zamówienie' if order_numbers|length == 1 else 'zamówienia' }} do Twojej paczki - ThunderOrders</title>
 </head>
 <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; background-color: #F5F5F5; line-height: 1.6;">
     <!-- Outer wrapper for centering -->
@@ -37,8 +37,13 @@
                             </p>
 
                             <p style="margin: 0 0 30px 0; font-size: 16px; color: #212121;">
+                                {% if order_numbers|length == 1 %}
                                 Do Twojej paczki <strong>{{ request_number }}</strong> dorzuciłyśmy zamówienie
-                                <strong>{{ order_number }}</strong> — pojedzie razem z resztą.
+                                <strong>{{ order_numbers[0] }}</strong> — pojedzie razem z resztą.
+                                {% else %}
+                                Do Twojej paczki <strong>{{ request_number }}</strong> dorzuciłyśmy zamówienia:
+                                <strong>{{ order_numbers|join(', ') }}</strong> — pojadą razem z resztą.
+                                {% endif %}
                             </p>
 
                             <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 20px 0 30px 0;">

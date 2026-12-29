@@ -40,8 +40,8 @@ def maile(monkeypatch):
     wyslane = {'mail': [], 'push': []}
     monkeypatch.setattr(
         EmailManager, 'notify_order_added_to_shipping_request',
-        staticmethod(lambda sr, order, doplata: wyslane['mail'].append(
-            (sr.id, order.id, Decimal(str(doplata))))))
+        staticmethod(lambda sr, orders, doplata: wyslane['mail'].append(
+            (sr.id, orders[0].id, Decimal(str(doplata))))))
     monkeypatch.setattr(
         PushManager, 'notify_cost_added',
         staticmethod(lambda order, stage, cost: wyslane['push'].append((order.id, cost))))
@@ -311,7 +311,7 @@ def test_szablon_maila_z_doplata(app):
     with app.test_request_context():
         html = render_template(
             'emails/shipping_request_order_added.html',
-            user_name='Ania', request_number='WYS/000123', order_number='PO/00000007',
+            user_name='Ania', request_number='WYS/000123', order_numbers=['PO/00000007'],
             doplata=Decimal('7.50'), shipping_requests_url='https://x/wysylki')
     assert 'WYS/000123' in html
     assert 'PO/00000007' in html
@@ -323,7 +323,7 @@ def test_szablon_maila_bez_doplaty(app):
     with app.test_request_context():
         html = render_template(
             'emails/shipping_request_order_added.html',
-            user_name='Ania', request_number='WYS/000123', order_number='PO/00000007',
+            user_name='Ania', request_number='WYS/000123', order_numbers=['PO/00000007'],
             doplata=Decimal('0'), shipping_requests_url='https://x/wysylki')
     assert 'bez dopłaty' in html
 
@@ -337,12 +337,12 @@ def test_email_manager_wysyla_do_klientki(app, db, paczka, make_order, monkeypat
     monkeypatch.setattr(sender, 'send_email', lambda **kw: wyslane.append(kw))
 
     with app.test_request_context():
-        EmailManager.notify_order_added_to_shipping_request(sr, nowe, Decimal('2'))
+        EmailManager.notify_order_added_to_shipping_request(sr, [nowe], Decimal('2'))
 
     [mail] = wyslane
     assert mail['to'] == klientka.email
     assert mail['template'] == 'shipping_request_order_added'
-    assert mail['order_number'] == nowe.order_number
+    assert mail['order_numbers'] == [nowe.order_number]
     assert mail['user_name'] == 'Ania'
 
 

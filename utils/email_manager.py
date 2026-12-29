@@ -1091,8 +1091,8 @@ class EmailManager:
             )
 
     @staticmethod
-    def notify_order_added_to_shipping_request(shipping_request, order, doplata):
-        """Mail do klientki: admin ręcznie dorzucił zamówienie do jej paczki.
+    def notify_order_added_to_shipping_request(shipping_request, orders, doplata):
+        """Jeden mail do klientki: admin ręcznie dorzucił zamówienia do jej paczki.
 
         Bez przełącznika w ustawieniach — o wysyłce decyduje ptaszek w okienku
         dorzucania (spec 2026-12-27-wms-dorzuc-zamowienie).
@@ -1108,7 +1108,7 @@ class EmailManager:
             user_email=user.email,
             user_name=user.first_name or 'Kliencie',
             request_number=shipping_request.request_number,
-            order_number=order.order_number,
+            order_numbers=[o.order_number for o in orders],
             doplata=doplata,
             shipping_requests_url=url_for('client.shipping_requests_list', _external=True),
             log_context=kontekst_zlecenia(shipping_request),

@@ -1943,50 +1943,78 @@ def _dorzuc_lista(sr):
     })
 
 
+def _dorzuc_wybrane(data):
+    """Zamówienia z żądania, w kolejności z okienka i bez powtórek.
+
+    `order_id` zostaje dla okienka sprzed v64 (stary plik w pamięci przeglądarki).
+    """
+    from modules.orders.dorzucanie import DorzucanieError
+    surowe = data.get('order_ids')
+    if surowe is None and data.get('order_id'):
+        surowe = [data['order_id']]
+    if not isinstance(surowe, list) or not surowe:
+        raise DorzucanieError('Nie wybrano zamówienia.')
+    try:
+        ids = list(dict.fromkeys(int(i) for i in surowe))
+    except (TypeError, ValueError):
+        raise DorzucanieError('Nie wybrano zamówienia.')
+    znalezione = {o.id: o for o in Order.query.filter(Order.id.in_(ids)).all()}
+    if len(znalezione) != len(ids):
+        raise DorzucanieError('Któregoś z zaznaczonych zamówień już nie ma — odśwież stronę.')
+    return [znalezione[i] for i in ids]
+
+
+def _dorzuc_komunikat(orders, request_number):
+    n = len(orders)
+    if n == 1:
+        return f'{orders[0].order_number} dorzucone do paczki {request_number}.'
+    slowo = 'zamówienia' if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else 'zamówień'
+    return f'Dorzucono {n} {slowo} do paczki {request_number}.'
+
+
 def _dorzuc_wykonaj(sr, user):
-    """Wspólny POST: dopina, commituje, loguje, odświeża sesje i powiadamia."""
+    """Wspólny POST: dopina (wszystko albo nic), loguje, odświeża sesje i powiadamia."""
     from modules.orders.dorzucanie import (
-        DorzucanieError, dorzuc_zamowienie, odczytaj_doplate, powiadom_o_dorzuceniu)
+        DorzucanieError, dorzuc_zamowienia, odczytaj_doplate, powiadom_o_dorzuceniu)
 
     data = request.get_json(silent=True) or {}
-    order = db.session.get(Order, data.get('order_id')) if data.get('order_id') else None
-    if order is None:
-        return jsonify({'success': False, 'message': 'Nie wybrano zamówienia.'}), 400
     try:
+        orders = _dorzuc_wybrane(data)
         doplata = odczytaj_doplate(data.get('doplata'))
-        wynik = dorzuc_zamowienie(sr, order, doplata=doplata)
+        wynik = dorzuc_zamowienia(sr, orders, doplata=doplata)
         db.session.commit()
     except DorzucanieError as e:
         db.session.rollback()
         return jsonify({'success': False, 'message': e.message}), 400
     except Exception:
         db.session.rollback()
-        current_app.logger.exception('Dorzucenie %s do %s nie powiodło się',
-                                     order.order_number, sr.request_number)
+        current_app.logger.exception('Dorzucenie do %s nie powiodło się: %s',
+                                     sr.request_number, data.get('order_ids'))
         return jsonify({'success': False,
-                        'message': 'Nie udało się dorzucić zamówienia — błąd serwera.'}), 500
+                        'message': 'Nie udało się dorzucić zamówień — błąd serwera.'}), 500
 
     # log_activity commituje sam — dopiero po zapisie właściwym.
     paczka, zlecenie_klientki, sesje = wynik.paczka, wynik.zlecenie_klientki, wynik.sesje
-    wpis = {'request_number': paczka.request_number, 'order_number': order.order_number,
-            'doplata': str(doplata), 'recznie': True}
-    if zlecenie_klientki is not paczka:
-        wpis['source_request_number'] = zlecenie_klientki.request_number
-    log_activity(user=user, action='shipping_request_order_added', entity_type='shipping_request',
-                 entity_id=paczka.id, new_value=wpis)
-    log_activity(user=user, action='shipping_requested', entity_type='order',
-                 entity_id=order.id, new_value=wpis)
+    for i, order in enumerate(orders):
+        wpis = {'request_number': paczka.request_number, 'order_number': order.order_number,
+                'doplata': str(doplata) if i == 0 else '0.00', 'recznie': True}
+        if zlecenie_klientki is not paczka:
+            wpis['source_request_number'] = zlecenie_klientki.request_number
+        log_activity(user=user, action='shipping_request_order_added',
+                     entity_type='shipping_request', entity_id=paczka.id, new_value=wpis)
+        log_activity(user=user, action='shipping_requested', entity_type='order',
+                     entity_id=order.id, new_value=wpis)
 
     for sesja in sesje:
         socketio.emit('session_state', _build_session_data(sesja), to=f'wms_{sesja.id}')
 
     # Mail o zleceniu, które klientka widzi u siebie — w zbiorczej to jej źródłowe.
-    powiadom_o_dorzuceniu(zlecenie_klientki, order, doplata,
+    powiadom_o_dorzuceniu(zlecenie_klientki, orders, doplata,
                           mail=bool(data.get('powiadom', True)))
 
     return jsonify({
         'success': True,
-        'message': f'{order.order_number} dorzucone do paczki {paczka.request_number}.',
+        'message': _dorzuc_komunikat(orders, paczka.request_number),
         'status': paczka.status,
         'status_display_name': paczka.status_display_name,
         'w_sesji': [s.id for s in sesje],
