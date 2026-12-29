@@ -39,9 +39,20 @@
         const whole = mode() === 'whole';
         $('transferItems').hidden = whole;
         $('transferWholeInfo').hidden = !whole;
-        // Przy całym zamówieniu wpłaty zostają w zamówieniu — przełącznik nie ma sensu.
-        $('transferPaymentRow').hidden = whole;
-        $('transferPaymentHint').hidden = whole;
+        $('transferPaymentLabel').textContent = whole
+            ? 'Wpłata idzie razem z zamówieniem'
+            : 'Wpłata idzie razem z kartą';
+        $('transferPaymentHint').textContent = whole ? wholePaymentInfo() :
+            'Odznacz, jeśli wpłata ma zostać u poprzedniej klientki — nowa klientka zapłaci wtedy od nowa.';
+    }
+
+    function wholePaymentInfo() {
+        const paid = parseFloat($('transferOrderModal').dataset.paid) || 0;
+        if (paid <= 0) return 'To zamówienie nie ma jeszcze wpłaty — nowa klientka zobaczy kwotę do zapłaty.';
+        const kwota = paid.toFixed(2).replace('.', ',') + ' zł';
+        return $('transferPaymentFollows').checked
+            ? 'Wpłacone ' + kwota + ' przechodzi na nową klientkę — nie zapłaci za to drugi raz. Odznacz, jeśli ma zapłacić sama.'
+            : 'Nowa klientka zapłaci od nowa. Wpłacone ' + kwota + ' rozliczasz z poprzednią klientką.';
     }
 
     window.openTransferModal = function () {
@@ -131,7 +142,7 @@
         }
         const orderNumber = $('transferOrderModal').dataset.orderNumber;
         const pytanie = body.mode === 'whole'
-            ? 'Przepisać całe zamówienie ' + orderNumber + ' na: ' + $('transferClientName').textContent + '?'
+            ? 'Przepisać całe zamówienie ' + orderNumber + ' na: ' + $('transferClientName').textContent + '?\n\n' + wholePaymentInfo()
             : 'Przepisać zaznaczone pozycje na: ' + $('transferClientName').textContent + '?';
         if (!confirm(pytanie)) return;
 
@@ -186,6 +197,7 @@
         document.querySelectorAll('input[name="transferMode"]').forEach(function (radio) {
             radio.addEventListener('change', refreshMode);
         });
+        $('transferPaymentFollows').addEventListener('change', refreshMode);
 
         document.querySelectorAll('#transferItems .transfer-item-qty').forEach(function (input) {
             input.addEventListener('change', function () {

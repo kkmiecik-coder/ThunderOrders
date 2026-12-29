@@ -968,7 +968,9 @@ def admin_transfer_order(order_id):
     mode = data.get('mode')
     try:
         if mode == 'whole':
-            wynik = przepisz_cale_zamowienie(order, nowa_klientka, current_user)
+            wynik = przepisz_cale_zamowienie(
+                order, nowa_klientka, current_user,
+                wplata_za_karta=bool(data.get('payment_follows', True)))
         elif mode == 'items':
             try:
                 wybor = [(int(x['item_id']), int(x['quantity'])) for x in (data.get('items') or [])]
