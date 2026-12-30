@@ -71,7 +71,7 @@ def test_batch_sync_returns_per_message_results(app, monkeypatch):
 
 
 def test_batch_sync_retries_transient_error(app, monkeypatch):
-    """Błąd przejściowy jest ponawiany do SMTP_MAX_RETRIES razy, potem porażka."""
+    """Błąd przejściowy: SMTP_MAX_RETRIES prób, jedna w dogrywce, potem porażka."""
     with app.app_context():
         class Conn(FakeConn):
             def __init__(self):
@@ -89,7 +89,7 @@ def test_batch_sync_retries_transient_error(app, monkeypatch):
         results = es.send_email_batch_sync([_make_msg('a@example.com')])
 
         assert results == [False]
-        assert conn.calls == es.SMTP_MAX_RETRIES
+        assert conn.calls == es.SMTP_MAX_RETRIES + 1
 
 
 def test_batch_sync_empty_list(app):

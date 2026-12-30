@@ -25,18 +25,45 @@ SMTP_RETRYABLE_CODES = {421, 450, 451, 452, 454}
 # (~30 maili/min u Hostingera).
 SMTP_ODSTEP_MIEDZY_MAILAMI = 2
 
+# Przerwa przed dogrywką: maile odrzucone chwilowo (limit serwera, brak połączenia)
+# dostają na końcu batcha jeszcze jedną szansę, gdy limit zdąży odpuścić.
+SMTP_PRZERWA_PRZED_DOGRYWKA = 120
+
 
 def _is_retryable_smtp_error(exc):
     """Check if an SMTP exception is transient and worth retrying."""
     import smtplib
-    if isinstance(exc, (smtplib.SMTPServerDisconnected, ConnectionError, OSError)):
+    if isinstance(exc, smtplib.SMTPServerDisconnected):
         return True
-    if isinstance(exc, smtplib.SMTPSenderRefused):
-        # SMTPSenderRefused stores code in .smtp_code
+    if isinstance(exc, smtplib.SMTPResponseException):  # także SMTPSenderRefused
         return exc.smtp_code in SMTP_RETRYABLE_CODES
+    if isinstance(exc, smtplib.SMTPRecipientsRefused):
+        kody = [odpowiedz[0] for odpowiedz in exc.recipients.values()]
+        return bool(kody) and all(kod in SMTP_RETRYABLE_CODES for kod in kody)
+    if isinstance(exc, smtplib.SMTPException):
+        # Musi stać przed OSError: każdy błąd smtplib jest też OSError, więc zły
+        # adres i złe hasło wyglądały na chwilową awarię sieci.
+        return False
+    return isinstance(exc, OSError)
+
+
+def _polaczenie_padlo(exc):
+    """Czy po tym błędzie połączenie jest do wyrzucenia.
+
+    Odmowa z kodem (450 „too many messages") go nie zrywa, a niepotrzebne nowe
+    połączenie to kolejne logowanie — na nie serwer ma osobny limit.
+    """
+    import smtplib
+    if isinstance(exc, smtplib.SMTPServerDisconnected):
+        return True
     if isinstance(exc, smtplib.SMTPResponseException):
-        return exc.smtp_code in SMTP_RETRYABLE_CODES
-    return False
+        return exc.smtp_code == 421
+    return isinstance(exc, OSError) and not isinstance(exc, smtplib.SMTPException)
+
+
+def _adres_usunietego_konta(adres):
+    """Zanonimizowane konto ma adres zastępczy (User.anonymize) — nie ma do kogo pisać."""
+    return (adres or '').endswith('@thunderorders.local')
 
 
 # ---------------------------------------------------------------------------
@@ -142,6 +169,131 @@ def send_async_email(app, msg, log_id=None):
                     return
 
 
+class _BrakPolaczenia(Exception):
+    """Nie udało się połączyć z serwerem — dalsze maile z tej tury też nie wyjdą."""
+
+    def __init__(self, przyczyna):
+        super().__init__(str(przyczyna))
+        self.przyczyna = przyczyna
+
+
+class _PolaczenieBatcha:
+    """Jedno połączenie SMTP na cały batch, odnawiane tylko wtedy, gdy padnie."""
+
+    def __init__(self, etykieta):
+        self._etykieta = etykieta
+        self._conn = None
+
+    def wyslij(self, msg):
+        if self._conn is None:
+            self._otworz()
+        try:
+            self._conn.send(msg)
+        except Exception as e:
+            if _polaczenie_padlo(e):
+                self.zamknij()
+            raise
+
+    def _otworz(self):
+        for proba in range(1, SMTP_MAX_RETRIES + 1):
+            try:
+                self._conn = mail.connect().__enter__()
+                return
+            except Exception as e:
+                logger.error(f"[{self._etykieta}] Connection error (attempt {proba}): "
+                             f"{type(e).__name__}: {e}")
+                if proba == SMTP_MAX_RETRIES or not _is_retryable_smtp_error(e):
+                    raise _BrakPolaczenia(e) from e
+                time.sleep(SMTP_RETRY_DELAYS[proba - 1])
+
+    def zamknij(self):
+        conn, self._conn = self._conn, None
+        if conn is None:
+            return
+        try:
+            conn.__exit__(None, None, None)
+        except Exception as e:
+            # Pożegnanie z serwerem, który się rozłączył — maile już wyszły.
+            logger.debug(f"[{self._etykieta}] Closing dead connection: {type(e).__name__}: {e}")
+
+
+def _wyslij_wiadomosci(messages, etykieta, odstep_s):
+    """Rdzeń obu batchy. Zwraca listę bool zgodną kolejnościowo z `messages`.
+
+    Dwie tury: wszystkie wiadomości po kolei (każda do SMTP_MAX_RETRIES prób), potem
+    — po przerwie — jedna dodatkowa próba dla tych, które padły z powodu chwilowego.
+    """
+    total = len(messages)
+    wyniki = [False] * total
+    proby = [0] * total
+    logger.info(f"[{etykieta}] Starting batch send of {total} emails")
+    start_time = time.time()
+    polaczenie = _PolaczenieBatcha(etykieta)
+
+    def _tura(indeksy, max_prob):
+        """Zwraca indeksy, które warto spróbować jeszcze raz później."""
+        na_potem = []
+        for poz, i in enumerate(indeksy):
+            msg = messages[i]
+            recipient = msg.recipients[0] if msg.recipients else 'unknown'
+            log_id = getattr(msg, '_email_log_id', None)
+            msg_start = time.time()
+            for proba in range(1, max_prob + 1):
+                proby[i] += 1
+                try:
+                    polaczenie.wyslij(msg)
+                    wyniki[i] = True
+                    logger.info(f"[{etykieta}] {i+1}/{total} SUCCESS to={recipient}" +
+                                (f" (attempt {proby[i]})" if proby[i] > 1 else ""))
+                    _zapisz_wynik_logu(log_id, 'sent', proby[i],
+                                       duration_ms=(time.time() - msg_start) * 1000)
+                    break
+                except _BrakPolaczenia as e:
+                    # Nie ma sensu logować się osobno dla każdej z pozostałych.
+                    reszta = indeksy[poz:]
+                    for k in reszta:
+                        _zapisz_wynik_logu(getattr(messages[k], '_email_log_id', None),
+                                           'failed', max(proby[k], 1), error=e.przyczyna)
+                    if _is_retryable_smtp_error(e.przyczyna):
+                        na_potem.extend(reszta)
+                    return na_potem
+                except Exception as e:
+                    chwilowy = _is_retryable_smtp_error(e)
+                    if chwilowy and proba < max_prob:
+                        delay = SMTP_RETRY_DELAYS[proba - 1]
+                        logger.warning(f"[{etykieta}] {i+1}/{total} RETRY {proba}/{max_prob} "
+                                       f"to={recipient}, error={type(e).__name__}: {e}, retrying in {delay}s")
+                        time.sleep(delay)
+                        continue
+                    logger.error(f"[{etykieta}] {i+1}/{total} FAILED to={recipient}, "
+                                 f"attempt={proby[i]}, error={type(e).__name__}: {e}")
+                    # Zapisujemy od razu; udana dogrywka nadpisze to na 'sent'.
+                    _zapisz_wynik_logu(log_id, 'failed', proby[i], error=e,
+                                       duration_ms=(time.time() - msg_start) * 1000)
+                    if chwilowy:
+                        na_potem.append(i)
+                    break
+            # Odstęp trzyma nas pod limitami dostawcy (~30 maili/min)
+            if odstep_s and poz < len(indeksy) - 1:
+                time.sleep(odstep_s)
+        return na_potem
+
+    try:
+        na_potem = _tura(range(total), SMTP_MAX_RETRIES)
+        if na_potem:
+            logger.warning(f"[{etykieta}] {len(na_potem)} emails postponed, "
+                           f"second round in {SMTP_PRZERWA_PRZED_DOGRYWKA}s")
+            polaczenie.zamknij()
+            time.sleep(SMTP_PRZERWA_PRZED_DOGRYWKA)
+            _tura(na_potem, 1)
+    finally:
+        polaczenie.zamknij()
+
+    logger.info(f"[{etykieta}] Batch complete: {sum(wyniki)} sent, {total - sum(wyniki)} failed, "
+                f"took={time.time() - start_time:.2f}s")
+    return wyniki
+
+
 def send_async_email_batch(app, messages, odstep_s=SMTP_ODSTEP_MIEDZY_MAILAMI):
     """Wysyła wiele emaili w jednym wątku, reużywając połączenie SMTP.
 
@@ -149,57 +301,14 @@ def send_async_email_batch(app, messages, odstep_s=SMTP_ODSTEP_MIEDZY_MAILAMI):
     przerwy" i używa go wyłącznie gałąź testowa send_email_batch() — patrz
     tam uzasadnienie.
     """
-    import smtplib
-    total = len(messages)
-    logger.info(f"[EMAIL-BATCH] Starting batch send of {total} emails")
-    start_time = time.time()
-    sent = 0
-    failed = 0
-
     try:
         with app.app_context():
-            with mail.connect() as conn:
-                for i, msg in enumerate(messages):
-                    recipient = msg.recipients[0] if msg.recipients else 'unknown'
-                    log_id = getattr(msg, '_email_log_id', None)
-                    msg_start = time.time()
-                    msg_sent = False
-                    for attempt in range(1, SMTP_MAX_RETRIES + 1):
-                        try:
-                            conn.send(msg)
-                            sent += 1
-                            msg_sent = True
-                            logger.info(f"[EMAIL-BATCH] {i+1}/{total} SUCCESS to={recipient}" +
-                                        (f" (attempt {attempt})" if attempt > 1 else ""))
-                            _zapisz_wynik_logu(log_id, 'sent', attempt,
-                                               duration_ms=(time.time() - msg_start) * 1000)
-                            break
-                        except Exception as e:
-                            if attempt < SMTP_MAX_RETRIES and _is_retryable_smtp_error(e):
-                                delay = SMTP_RETRY_DELAYS[attempt - 1]
-                                logger.warning(f"[EMAIL-BATCH] {i+1}/{total} RETRY {attempt}/{SMTP_MAX_RETRIES} "
-                                               f"to={recipient}, error={type(e).__name__}: {e}, retrying in {delay}s")
-                                time.sleep(delay)
-                            else:
-                                failed += 1
-                                logger.error(f"[EMAIL-BATCH] {i+1}/{total} FAILED to={recipient}, "
-                                             f"attempt={attempt}, error={type(e).__name__}: {e}")
-                                _zapisz_wynik_logu(log_id, 'failed', attempt, error=e,
-                                                   duration_ms=(time.time() - msg_start) * 1000)
-                                break
-                    # Delay between emails to avoid SMTP rate limits
-                    # (SMTP_ODSTEP_MIEDZY_MAILAMI; 0 = wyłączony, patrz odstep_s)
-                    if i < total - 1 and odstep_s:
-                        time.sleep(odstep_s)
+            _wyslij_wiadomosci(messages, 'EMAIL-BATCH', odstep_s)
     except Exception as e:
-        logger.error(f"[EMAIL-BATCH] Connection error: {type(e).__name__}: {e}")
-        # Padło całe połączenie, więc pętla wyżej nie zdążyła domknąć wpisów
-        # pozostałych wiadomości. Bez tego zostałyby w bazie jako 'queued' —
-        # nie do odróżnienia od maila, który wciąż wisi w wysyłce.
+        logger.error(f"[EMAIL-BATCH] Unexpected error: {type(e).__name__}: {e}")
+        # Bez tego wpisy bez wyniku zostałyby w bazie jako 'queued' — nie do
+        # odróżnienia od maila, który wciąż wisi w wysyłce.
         _oznacz_reszte_batcha_jako_nieudane(app, messages, e)
-
-    elapsed = time.time() - start_time
-    logger.info(f"[EMAIL-BATCH] Batch complete: {sent} sent, {failed} failed, took={elapsed:.2f}s")
 
 
 def _oznacz_reszte_batcha_jako_nieudane(app, messages, blad):
@@ -254,59 +363,10 @@ def send_email_batch_sync(messages):
     Returns:
         list[bool]: Lista zgodna kolejnościowo z `messages`; True = wysłany.
     """
-    results = [False] * len(messages)
     if not messages:
-        return results
+        return []
 
-    total = len(messages)
-    logger.info(f"[EMAIL-BATCH-SYNC] Starting batch send of {total} emails")
-    start_time = time.time()
-    sent = 0
-    failed = 0
-
-    try:
-        with mail.connect() as conn:
-            for i, msg in enumerate(messages):
-                recipient = msg.recipients[0] if msg.recipients else 'unknown'
-                log_id = getattr(msg, '_email_log_id', None)
-                msg_start = time.time()
-                for attempt in range(1, SMTP_MAX_RETRIES + 1):
-                    try:
-                        conn.send(msg)
-                        results[i] = True
-                        sent += 1
-                        logger.info(f"[EMAIL-BATCH-SYNC] {i+1}/{total} SUCCESS to={recipient}" +
-                                    (f" (attempt {attempt})" if attempt > 1 else ""))
-                        _zapisz_wynik_logu(log_id, 'sent', attempt,
-                                           duration_ms=(time.time() - msg_start) * 1000)
-                        break
-                    except Exception as e:
-                        if attempt < SMTP_MAX_RETRIES and _is_retryable_smtp_error(e):
-                            delay = SMTP_RETRY_DELAYS[attempt - 1]
-                            logger.warning(f"[EMAIL-BATCH-SYNC] {i+1}/{total} RETRY {attempt}/{SMTP_MAX_RETRIES} "
-                                           f"to={recipient}, error={type(e).__name__}: {e}, retrying in {delay}s")
-                            time.sleep(delay)
-                        else:
-                            failed += 1
-                            logger.error(f"[EMAIL-BATCH-SYNC] {i+1}/{total} FAILED to={recipient}, "
-                                         f"attempt={attempt}, error={type(e).__name__}: {e}")
-                            _zapisz_wynik_logu(log_id, 'failed', attempt, error=e,
-                                               duration_ms=(time.time() - msg_start) * 1000)
-                            break
-                # Odstęp między mailami — trzyma nas pod limitami dostawcy (~30 maili/min)
-                if i < total - 1:
-                    time.sleep(SMTP_ODSTEP_MIEDZY_MAILAMI)
-    except Exception as e:
-        logger.error(f"[EMAIL-BATCH-SYNC] Connection error: {type(e).__name__}: {e}")
-        # Patrz send_async_email_batch: wpisy bez wyniku nie mogą zostać 'queued'.
-        for msg in messages:
-            log_id = getattr(msg, '_email_log_id', None)
-            if log_id:
-                _zapisz_wynik_logu_gdy_w_kolejce(log_id, e)
-
-    elapsed = time.time() - start_time
-    logger.info(f"[EMAIL-BATCH-SYNC] Batch complete: {sent} sent, {failed} failed, took={elapsed:.2f}s")
-    return results
+    return _wyslij_wiadomosci(messages, 'EMAIL-BATCH-SYNC', SMTP_ODSTEP_MIEDZY_MAILAMI)
 
 
 def send_email(to, subject, template, log_context=None, **kwargs):
@@ -326,6 +386,10 @@ def send_email(to, subject, template, log_context=None, **kwargs):
         bool: True jeśli email został ZAKOLEJKOWANY (wysyłka idzie w tle —
             o jej wyniku mówi dopiero EmailLog, nie ta wartość)
     """
+    if _adres_usunietego_konta(to):
+        logger.info(f"[EMAIL] Skipped, deleted account: subject='{subject}'")
+        return False
+
     app = current_app._get_current_object()
 
     msg = Message(
@@ -391,6 +455,10 @@ def send_email_sync(to, subject, template, log_context=None, **kwargs):
     Returns:
         bool: True jeśli SMTP przyjął email, False w przypadku błędu
     """
+    if _adres_usunietego_konta(to):
+        logger.info(f"[EMAIL] Skipped, deleted account: subject='{subject}'")
+        return False
+
     app = current_app._get_current_object()
 
     msg = Message(
@@ -463,6 +531,10 @@ def prepare_email(to, subject, template, log_context=None, **kwargs):
     Returns:
         Message lub None w przypadku błędu
     """
+    if _adres_usunietego_konta(to):
+        logger.info(f"[EMAIL] Skipped, deleted account: subject='{subject}'")
+        return None
+
     app = current_app._get_current_object()
 
     msg = Message(

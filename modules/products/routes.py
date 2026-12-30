@@ -3377,39 +3377,121 @@ def create_group_proxy_order():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
-def _apply_coverage_status_update(product_quantities, client_orders, new_status, notify=True):
-    """Check coverage and update status for client orders whose products are fully covered.
+def _wymagane_sztuki(order):
+    """Ile sztuk którego produktu musi dojechać, żeby zamówienie było kompletne.
 
-    Iterates through client_orders, checking if every item can be satisfied by
-    product_quantities (dict {product_id: available_qty}). Orders that are fully
-    covered get their status set to new_status, and available quantities are consumed.
-    Sends email notification to each client whose order status changed, unless
-    notify=False (used for dry-run previews, e.g. the reconciliation CLI command).
+    Bez gratisów — nie są osobno zamawiane u dostawcy (patrz get_products_to_order),
+    więc czekanie na nie blokowałoby status na zawsze.
     """
     from modules.orders.models import OrderItem
 
-    if not product_quantities:
+    wymagane = {}
+    for item in OrderItem.query.filter_by(order_id=order.id).all():
+        qty = 0 if item.is_bonus else _client_item_qty(item)
+        if qty > 0:
+            wymagane[item.product_id] = wymagane.get(item.product_id, 0) + qty
+    return wymagane
+
+
+def _sztuki_w_paczkach_pl(client_orders, statusy=None):
+    """{(order_id, product_id): sztuki} przypięte do paczek do Polski o tych statusach
+    (None = każda nieanulowana). Liczą się przypięcia konkretnego zamówienia, a nie
+    wspólna pula: sztuki z paczki, która już dotarła, należą do kogoś innego.
+    """
+    from modules.products.models import PolandOrder, PolandOrderItem, PolandOrderItemOrder
+    from sqlalchemy import func
+
+    ids = [o.id for o in client_orders]
+    if not ids:
+        return {}
+    db.session.flush()
+    warunek = (PolandOrder.status != 'anulowane' if statusy is None
+               else PolandOrder.status.in_(statusy))
+    wiersze = (
+        db.session.query(PolandOrderItemOrder.order_id, PolandOrderItem.product_id,
+                         func.sum(PolandOrderItemOrder.quantity))
+        .join(PolandOrderItem, PolandOrderItem.id == PolandOrderItemOrder.poland_order_item_id)
+        .join(PolandOrder, PolandOrder.id == PolandOrderItem.poland_order_id)
+        .filter(PolandOrderItemOrder.order_id.in_(ids), warunek)
+        .group_by(PolandOrderItemOrder.order_id, PolandOrderItem.product_id)
+        .all()
+    )
+    return {(order_id, product_id): int(ile or 0) for order_id, product_id, ile in wiersze}
+
+
+def _sztuki_dostarczone_do_proxy(client_orders, proxy_order_type):
+    """{(order_id, product_id): sztuki} z partii, które dotarły do proxy.
+
+    Partie nie mają przypięć do zamówień, więc układamy je w tę samą kolejkę FIFO,
+    z której przypięcia powstają: sztuki partii (wg daty) naprzeciw sztuk klientów
+    (wg daty zamówienia). Partia nieoznaczona jako dostarczona zajmuje w kolejce
+    swoje miejsce — nie zjada sztuk z następnej.
+    """
+    from modules.orders.models import Order, OrderItem, fifo_order_by
+    from modules.products.models import ProxyOrder, ProxyOrderItem
+
+    ids = {o.id for o in client_orders}
+    if not ids:
+        return {}
+    db.session.flush()
+
+    # Kolejka partii: {product_id: [(początek, koniec)]} tylko dla dostarczonych
+    dostarczone, koniec_partii = {}, {}
+    partie = (
+        db.session.query(ProxyOrderItem.product_id, ProxyOrderItem.quantity,
+                         ProxyOrder.status, ProxyOrder.order_type)
+        .join(ProxyOrder, ProxyOrder.id == ProxyOrderItem.proxy_order_id)
+        .filter(ProxyOrder.status != 'anulowane')
+        .order_by(ProxyOrder.created_at.asc(), ProxyOrder.id.asc(), ProxyOrderItem.id.asc())
+        .all()
+    )
+    for product_id, qty, status, order_type in partie:
+        poczatek = koniec_partii.get(product_id, 0)
+        koniec_partii[product_id] = poczatek + (qty or 0)
+        if status == 'dostarczone_do_proxy' and order_type == proxy_order_type:
+            dostarczone.setdefault(product_id, []).append((poczatek, koniec_partii[product_id]))
+    if not dostarczone:
+        return {}
+
+    pozycje = (
+        db.session.query(OrderItem)
+        .join(Order, Order.id == OrderItem.order_id)
+        .filter(Order.offer_page_id.isnot(None), Order.status != 'anulowane',
+                OrderItem.product_id.in_(list(dostarczone)), OrderItem.is_bonus.isnot(True))
+        .order_by(*fifo_order_by(), OrderItem.id.asc())
+        .all()
+    )
+    wynik, koniec_klientow = {}, {}
+    for item in pozycje:
+        qty = _client_item_qty(item)
+        poczatek = koniec_klientow.get(item.product_id, 0)
+        koniec = koniec_klientow[item.product_id] = poczatek + qty
+        if item.order_id not in ids:
+            continue
+        klucz = (item.order_id, item.product_id)
+        wynik[klucz] = wynik.get(klucz, 0) + sum(
+            max(0, min(koniec, do) - max(poczatek, od))
+            for od, do in dostarczone[item.product_id])
+    return wynik
+
+
+def _apply_coverage_status_update(sztuki, client_orders, new_status, notify=True):
+    """Zmienia status zamówień, których WSZYSTKIE sztuki są na miejscu.
+
+    `sztuki`: {(order_id, product_id): ile sztuk TEGO zamówienia doszło do etapu} —
+    z `_sztuki_w_paczkach_pl` albo `_sztuki_dostarczone_do_proxy`. Klientka dostaje
+    maila i push; notify=False wyłącza je (podgląd w komendzie naprawczej).
+    """
+    if not sztuki:
         return 0
 
     email_queue = []
-    remaining = dict(product_quantities)
     for order in client_orders:
-        items = OrderItem.query.filter_by(order_id=order.id).all()
-        all_covered = True
-        for item in items:
-            # Gratisy (is_bonus) są pomijane tak samo jak przy liczeniu zapotrzebowania
-            # w get_products_to_order() — nigdy nie są osobno zamawiane u dostawcy,
-            # więc wymaganie ich pokrycia z dostarczonej puli permanentnie blokowałoby
-            # status zamówienia, mimo że płatne pozycje już dotarły.
-            if item.quantity <= 0 or item.is_bonus:
-                continue
-            if remaining.get(item.product_id, 0) < item.quantity:
-                all_covered = False
-                break
+        wymagane = _wymagane_sztuki(order)
+        all_covered = bool(wymagane) and all(
+            sztuki.get((order.id, product_id), 0) >= ile
+            for product_id, ile in wymagane.items())
         if all_covered:
-            for item in items:
-                if item.quantity > 0 and not item.is_bonus:
-                    remaining[item.product_id] = remaining.get(item.product_id, 0) - item.quantity
             old_status = order.status
             old_status_name = order.status_display_name
             order.status = new_status
@@ -3470,28 +3552,14 @@ def _apply_coverage_status_update(product_quantities, client_orders, new_status,
 def _update_client_orders_on_polska_ordered(notify=True):
     """
     Gdy produkty trafiają do zakładki Polska (PolandOrder), zmień status zamówień klientów na 'w_drodze_polska'.
-    Sprawdza czy WSZYSTKIE produkty w zamówieniu klienta są pokryte przez produkty
-    w zamówieniach do Polski (nie anulowane).
+    Warunek: wszystkie sztuki zamówienia są przypięte do nieanulowanych paczek.
     Obsługuje oba typy:
     - payment_stages=3 (polska): statusy 'nowe'/'oczekujace' → 'w_drodze_polska'
-    - payment_stages=4 (proxy→polska): status 'dostarczone_proxy' → 'w_drodze_polska'
+    - payment_stages=4 (proxy→polska): 'oczekujace'/'dostarczone_proxy' → 'w_drodze_polska',
+      a pre-order także z 'nowe'
     """
     from modules.orders.models import Order
-    from modules.products.models import ProxyOrderItem, PolandOrder, PolandOrderItem
-    from sqlalchemy import func, or_, and_
-
-    ordered = dict(
-        db.session.query(
-            ProxyOrderItem.product_id,
-            func.sum(ProxyOrderItem.quantity)
-        ).join(
-            PolandOrderItem, PolandOrderItem.proxy_order_item_id == ProxyOrderItem.id
-        ).join(
-            PolandOrder, PolandOrder.id == PolandOrderItem.poland_order_id
-        ).filter(
-            PolandOrder.status != 'anulowane'
-        ).group_by(ProxyOrderItem.product_id).all()
-    )
+    from sqlalchemy import or_, and_
 
     client_orders = Order.query.filter(
         Order.offer_page_id.isnot(None),
@@ -3499,37 +3567,30 @@ def _update_client_orders_on_polska_ordered(notify=True):
             and_(Order.payment_stages == 3, Order.status.in_(['nowe', 'oczekujace'])),
             # 'oczekujace': zamówienie mogło nie przejść etapu dostarczone_proxy
             # (np. proxy order nigdy nie oznaczony jako dostarczony) — kaskada nadrabia
-            and_(Order.payment_stages == 4, Order.status.in_(['oczekujace', 'dostarczone_proxy']))
+            and_(Order.payment_stages == 4, Order.status.in_(['oczekujace', 'dostarczone_proxy'])),
+            # Pre-order startuje z 'nowe' i nie przechodzi przez 'oczekujace'
+            and_(Order.order_type == 'pre_order', Order.payment_stages == 4,
+                 Order.status == 'nowe'),
         )
     ).all()
 
-    return _apply_coverage_status_update(ordered, client_orders, 'w_drodze_polska', notify=notify)
+    return _apply_coverage_status_update(
+        _sztuki_w_paczkach_pl(client_orders), client_orders, 'w_drodze_polska', notify=notify)
 
 
 def _update_client_orders_if_fully_delivered(proxy_order_type, notify=True):
     """
     Sprawdź czy zamówienia klientów mają wszystkie produkty dostarczone do proxy.
     Mapowanie: proxy order type 'polska' → payment_stages=3, 'proxy' → payment_stages=4.
-    Jeśli suma dostarczonych >= suma zamówionych per produkt → zmień status klienta.
+    Warunek: wszystkie sztuki zamówienia są w partiach, które dotarły do proxy.
     """
     from modules.orders.models import Order
-    from modules.products.models import ProxyOrder, ProxyOrderItem
-    from sqlalchemy import func, or_, and_
+    from sqlalchemy import or_, and_
 
     ORDER_TYPE_TO_STAGES = {'polska': 3, 'proxy': 4}
     target_stages = ORDER_TYPE_TO_STAGES.get(proxy_order_type)
     if not target_stages:
         return 0
-
-    delivered = dict(
-        db.session.query(
-            ProxyOrderItem.product_id,
-            func.sum(ProxyOrderItem.quantity)
-        ).join(ProxyOrder).filter(
-            ProxyOrder.status == 'dostarczone_do_proxy',
-            ProxyOrder.order_type == proxy_order_type
-        ).group_by(ProxyOrderItem.product_id).all()
-    )
 
     client_orders = Order.query.filter(
         Order.payment_stages == target_stages,
@@ -3539,7 +3600,9 @@ def _update_client_orders_if_fully_delivered(proxy_order_type, notify=True):
         )
     ).all()
 
-    return _apply_coverage_status_update(delivered, client_orders, 'dostarczone_proxy', notify=notify)
+    return _apply_coverage_status_update(
+        _sztuki_dostarczone_do_proxy(client_orders, proxy_order_type),
+        client_orders, 'dostarczone_proxy', notify=notify)
 
 
 def _update_client_orders_on_customs(notify=True):
@@ -3549,17 +3612,7 @@ def _update_client_orders_on_customs(notify=True):
     Analogicznie do _update_client_orders_on_gom_delivery.
     """
     from modules.orders.models import Order
-    from modules.products.models import PolandOrder, PolandOrderItem
-    from sqlalchemy import func, or_, and_
-
-    at_customs = dict(
-        db.session.query(
-            PolandOrderItem.product_id,
-            func.sum(PolandOrderItem.quantity)
-        ).join(PolandOrder).filter(
-            PolandOrder.status == 'urzad_celny'
-        ).group_by(PolandOrderItem.product_id).all()
-    )
+    from sqlalchemy import or_, and_
 
     client_orders = Order.query.filter(
         or_(
@@ -3573,27 +3626,18 @@ def _update_client_orders_on_customs(notify=True):
         )
     ).all()
 
-    return _apply_coverage_status_update(at_customs, client_orders, 'urzad_celny', notify=notify)
+    return _apply_coverage_status_update(
+        _sztuki_w_paczkach_pl(client_orders, ('urzad_celny',)),
+        client_orders, 'urzad_celny', notify=notify)
 
 
 def _update_client_orders_on_gom_delivery(notify=True):
     """
     Sprawdź czy zamówienia klientów mają wszystkie produkty dostarczone do GOM.
-    Dotyczy zamówień klientów z payment_stages=3 (polska) i statusem 'dostarczone_proxy'.
-    Jeśli suma dostarczonych do GOM >= suma zamówionych per produkt → zmień status na 'dostarczone_gom'.
+    Warunek: wszystkie sztuki zamówienia są przypięte do paczek, które dotarły.
     """
     from modules.orders.models import Order
-    from modules.products.models import PolandOrder, PolandOrderItem
-    from sqlalchemy import func, or_, and_
-
-    delivered = dict(
-        db.session.query(
-            PolandOrderItem.product_id,
-            func.sum(PolandOrderItem.quantity)
-        ).join(PolandOrder).filter(
-            PolandOrder.status == 'dostarczone_gom'
-        ).group_by(PolandOrderItem.product_id).all()
-    )
+    from sqlalchemy import or_, and_
 
     client_orders = Order.query.filter(
         or_(
@@ -3607,7 +3651,9 @@ def _update_client_orders_on_gom_delivery(notify=True):
         )
     ).all()
 
-    return _apply_coverage_status_update(delivered, client_orders, 'dostarczone_gom', notify=notify)
+    return _apply_coverage_status_update(
+        _sztuki_w_paczkach_pl(client_orders, ('dostarczone_gom',)),
+        client_orders, 'dostarczone_gom', notify=notify)
 
 
 @products_bp.route('/proxy-orders/<int:order_id>/status', methods=['PUT'])
@@ -3717,16 +3763,8 @@ def update_poland_order_status(order_id):
 
         poland_order.status = new_status
 
-        # Gdy status zmienia się na 'urzad_celny', zaktualizuj zamówienia klientów
-        emails_sent = 0
-        if new_status == 'urzad_celny' and old_status != 'urzad_celny':
-            emails_sent = _update_client_orders_on_customs() or 0
-
-        # Gdy status zmienia się na 'dostarczone_gom', sprawdź zamówienia klientów
-        if new_status == 'dostarczone_gom' and old_status != 'dostarczone_gom':
-            emails_sent = _update_client_orders_on_gom_delivery() or 0
-
-        # Anulowanie (lub wznowienie) partii zmienia kolejkę — odśwież przypięcia
+        # Anulowanie (lub wznowienie) partii zmienia kolejkę — odśwież przypięcia.
+        # PRZED statusami niżej, bo te liczą się właśnie z przypięć.
         if (new_status == 'anulowane') != (old_status == 'anulowane'):
             from modules.products.poland_links import odswiez_przypiecia_produktow, PROG_PRZYPIEC
             if (new_status == 'anulowane' and poland_order.created_at
@@ -3737,6 +3775,15 @@ def update_poland_order_status(order_id):
                 ).delete(synchronize_session='fetch')
             db.session.flush()
             odswiez_przypiecia_produktow({i.product_id for i in poland_order.items if i.product_id})
+
+        # Gdy status zmienia się na 'urzad_celny', zaktualizuj zamówienia klientów
+        emails_sent = 0
+        if new_status == 'urzad_celny' and old_status != 'urzad_celny':
+            emails_sent = _update_client_orders_on_customs() or 0
+
+        # Gdy status zmienia się na 'dostarczone_gom', sprawdź zamówienia klientów
+        if new_status == 'dostarczone_gom' and old_status != 'dostarczone_gom':
+            emails_sent = _update_client_orders_on_gom_delivery() or 0
 
         db.session.commit()
 
@@ -4271,7 +4318,9 @@ def _order_product_quantities(order, product_id):
     ilosc = 0
     incl = 0
     for item in order.items:
-        if item.product_id != product_id:
+        # Gratisy nie są zamawiane w Korei, więc nie zajmują miejsca w kolejce —
+        # inaczej gratis jednej osoby zabierałby sztukę zapłaconą przez inną.
+        if item.product_id != product_id or item.is_bonus:
             continue
         efektywna = _client_item_qty(item)
         if efektywna <= 0:
