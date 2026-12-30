@@ -195,7 +195,7 @@ def google_login():
     else:
         if not user.google_id:
             user.google_id = google_sub
-        user.email_verified = True
+        user.potwierdz_email_przez_dostawce()
     db.session.commit()
 
     if not user.is_active:
@@ -260,7 +260,7 @@ def forgot_password():
     # Prywatność: zawsze 200, niezależnie od tego czy konto istnieje.
     if user and user.is_active:
         can_resend, _secs = user.can_resend_password_reset_code()
-        if can_resend:
+        if can_resend and not user.is_password_reset_locked():
             code = user.generate_password_reset_code()
             db.session.commit()
             EmailManager.send_password_reset_code(user, code)

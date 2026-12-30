@@ -9,7 +9,6 @@ from werkzeug.security import generate_password_hash, check_password_hash
 import hashlib
 import hmac
 import secrets
-import random
 
 # Import db z extensions.py (unika circular import)
 from extensions import db
@@ -290,6 +289,31 @@ class User(UserMixin, db.Model):
     # Email Verification Methods (6-digit code system)
     # ============================================
 
+    @staticmethod
+    def _losowy_kod():
+        """6-cyfrowy kod wysyłany mailem."""
+        return f'{secrets.randbelow(10 ** 6):06d}'
+
+    def _odswiez_licznik_prob(self, przedrostek):
+        """Zeruje licznik pomyłek przed nowym kodem, ale tylko gdy ma to sens.
+
+        Pomyłki liczą się razem dla kolejnych kodów. Od nowa liczymy, gdy blokada
+        już minęła albo gdy poprzedni kod wysłano ponad dobę temu.
+        """
+        self._zakoncz_miniona_blokade(przedrostek)
+        if getattr(self, f'{przedrostek}_locked_until'):
+            return
+        wyslany = getattr(self, f'{przedrostek}_code_sent_at')
+        if not wyslany or utcnow() - wyslany > timedelta(days=1):
+            setattr(self, f'{przedrostek}_attempts', 0)
+
+    def _zakoncz_miniona_blokade(self, przedrostek):
+        """Po upływie blokady klient znów ma pełną liczbę prób."""
+        blokada = getattr(self, f'{przedrostek}_locked_until')
+        if blokada and utcnow() >= blokada:
+            setattr(self, f'{przedrostek}_attempts', 0)
+            setattr(self, f'{przedrostek}_locked_until', None)
+
     def generate_verification_code(self):
         """
         Generuje 6-cyfrowy kod weryfikacyjny i token sesji.
@@ -298,18 +322,16 @@ class User(UserMixin, db.Model):
         Returns:
             tuple: (code, session_token)
         """
+        self._odswiez_licznik_prob('email_verification')
+
         # Generuj 6-cyfrowy kod
-        self.email_verification_code = ''.join([str(random.randint(0, 9)) for _ in range(6)])
+        self.email_verification_code = self._losowy_kod()
 
         # Ustaw czas wygaśnięcia (24h)
         self.email_verification_code_expires = utcnow() + timedelta(hours=24)
 
         # Zapisz czas wysłania (do cooldown 60s)
         self.email_verification_code_sent_at = utcnow()
-
-        # Resetuj licznik prób
-        self.email_verification_attempts = 0
-        self.email_verification_locked_until = None
 
         # Generuj token sesji weryfikacji
         self.verification_session_token = secrets.token_urlsafe(32)
@@ -330,6 +352,8 @@ class User(UserMixin, db.Model):
         if self.is_verification_locked():
             remaining = (self.email_verification_locked_until - utcnow()).seconds // 60
             return False, f'Weryfikacja zablokowana. Spróbuj ponownie za {remaining + 1} minut.'
+
+        self._zakoncz_miniona_blokade('email_verification')
 
         # Sprawdź czy kod nie wygasł
         if not self.email_verification_code_expires or utcnow() > self.email_verification_code_expires:
@@ -392,18 +416,16 @@ class User(UserMixin, db.Model):
         if not can_resend:
             return None
 
+        self._odswiez_licznik_prob('email_verification')
+
         # Generuj nowy kod (unieważnia poprzedni)
-        self.email_verification_code = ''.join([str(random.randint(0, 9)) for _ in range(6)])
+        self.email_verification_code = self._losowy_kod()
 
         # Ustaw nowy czas wygaśnięcia (24h)
         self.email_verification_code_expires = utcnow() + timedelta(hours=24)
 
         # Zapisz czas wysłania
         self.email_verification_code_sent_at = utcnow()
-
-        # Resetuj licznik prób przy nowym kodzie
-        self.email_verification_attempts = 0
-        self.email_verification_locked_until = None
 
         return self.email_verification_code
 
@@ -430,11 +452,10 @@ class User(UserMixin, db.Model):
         Returns:
             str: 6-cyfrowy kod resetu.
         """
-        self.password_reset_code = ''.join([str(random.randint(0, 9)) for _ in range(6)])
+        self._odswiez_licznik_prob('password_reset')
+        self.password_reset_code = self._losowy_kod()
         self.password_reset_code_expires = utcnow() + timedelta(minutes=15)
         self.password_reset_code_sent_at = utcnow()
-        self.password_reset_attempts = 0
-        self.password_reset_locked_until = None
         return self.password_reset_code
 
     def can_resend_password_reset_code(self):
@@ -474,6 +495,8 @@ class User(UserMixin, db.Model):
         if self.is_password_reset_locked():
             remaining = (self.password_reset_locked_until - utcnow()).seconds // 60
             return False, f'Zbyt wiele prób. Spróbuj ponownie za {remaining + 1} minut.'
+
+        self._zakoncz_miniona_blokade('password_reset')
 
         if not self.password_reset_code or not self.password_reset_code_expires \
                 or utcnow() > self.password_reset_code_expires:
@@ -612,6 +635,25 @@ class User(UserMixin, db.Model):
         self.deactivation_reason = reason
         self.deactivated_at = utcnow()
         self.deactivated_by = deactivated_by_user_id
+
+    @property
+    def moze_sam_przywrocic_konto(self):
+        """Konto przywraca samodzielnie tylko ten, kto sam je wyłączył."""
+        return not self.is_active and self.deactivated_by == self.id
+
+    def potwierdz_email_przez_dostawce(self):
+        """Google/Facebook potwierdził, że e-mail należy do tej osoby.
+
+        Hasło ustawione przed potwierdzeniem e-maila przestaje działać; nowe można
+        ustawić przez reset hasła. Zwraca True, gdy e-mail był dotąd niepotwierdzony.
+        """
+        if self.email_verified:
+            return False
+        self.verify_email()
+        if self.password_hash:
+            self.password_hash = None
+            self.password_changed_at = utcnow()
+        return True
 
     def reactivate(self):
         """Reaktywuje konto użytkownika"""

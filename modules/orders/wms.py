@@ -1335,6 +1335,11 @@ def wms_suggest_packaging_mobile(order_id, session_token):
 # ====================
 
 
+def nazwa_zdjecia_paczki(order_id, chwila):
+    """Nazwa pliku ze zdjęciem paczki — z losową końcówką."""
+    return f"{order_id}_{to_pl(chwila).strftime('%Y%m%d_%H%M%S')}_{secrets.token_hex(16)}.jpg"
+
+
 @orders_bp.route('/wms/mobile/upload-packing-photo', methods=['POST'])
 @csrf.exempt
 def wms_upload_packing_photo():
@@ -1407,8 +1412,7 @@ def wms_upload_packing_photo():
         os.makedirs(upload_dir, exist_ok=True)
 
         now = utcnow()
-        timestamp = to_pl(now).strftime('%Y%m%d_%H%M%S')
-        save_filename = f'{order_id}_{timestamp}.jpg'
+        save_filename = nazwa_zdjecia_paczki(order_id, now)
         save_path = os.path.join(upload_dir, save_filename)
         photo.save(save_path)
 

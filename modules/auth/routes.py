@@ -717,9 +717,12 @@ def account_deactivated():
     if not token:
         return redirect(url_for('auth.login'))
 
+    user = db.session.get(User, session.get('reactivation_user_id') or 0)
+
     return render_template(
         'auth/auth_unified.html',
         mode='deactivated',
+        moze_przywrocic=bool(user and user.moze_sam_przywrocic_konto),
         reactivation_token=token
     )
 
@@ -746,6 +749,10 @@ def reactivate_account():
     user = db.session.get(User, user_id)
     if not user:
         flash('Nie znaleziono konta.', 'error')
+        return redirect(url_for('auth.login'))
+
+    if not user.moze_sam_przywrocic_konto:
+        flash('To konto może przywrócić tylko obsługa sklepu. Napisz do nas.', 'error')
         return redirect(url_for('auth.login'))
 
     user.reactivate()
@@ -833,6 +840,10 @@ def oauth_callback(provider):
         flash('Nie udało się pobrać adresu email z konta. Upewnij się, że konto ma przypisany email.', 'error')
         return redirect(url_for('auth.login'))
 
+    if provider == 'google' and not user_info.get('email_verified'):
+        flash('Potwierdź najpierw adres email na swoim koncie Google.', 'error')
+        return redirect(url_for('auth.login'))
+
     # 1. Szukaj usera po OAuth ID
     if provider == 'google':
         user = User.get_by_google_id(oauth_id)
@@ -850,9 +861,7 @@ def oauth_callback(provider):
             else:
                 user.facebook_id = oauth_id
             # Oznacz email jako zweryfikowany (provider gwarantuje)
-            was_unverified = not user.email_verified
-            if was_unverified:
-                user.email_verified = True
+            was_unverified = user.potwierdz_email_przez_dostawce()
             db.session.commit()
             if was_unverified:
                 try:

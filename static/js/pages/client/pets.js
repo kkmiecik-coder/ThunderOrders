@@ -14,8 +14,7 @@
  *
  * Zasady: jedno źródło prawdy renderowania = JSON stanu (data-state, potem API); dane użytkownika
  * (imiona) wyłącznie przez textContent / escapeHtml; zero inline onclick — delegacja zdarzeń z data-*;
- * window.showToast wstawia HTML, więc każdy komunikat idzie przez escapeHtml (komunikaty serwera
- * zawierają imiona pupili).
+ * window.showToast wstawia treść jako tekst, więc komunikatów nie escapujemy drugi raz.
  */
 (function () {
     'use strict';
@@ -64,7 +63,7 @@
     }
 
     function toast(message, type) {
-        if (typeof window.showToast === 'function') window.showToast(escapeHtml(message || GENERIC_ERROR), type || 'info');
+        if (typeof window.showToast === 'function') window.showToast(message || GENERIC_ERROR, type || 'info');
     }
 
     function el(tag, className, text) {

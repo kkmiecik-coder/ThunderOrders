@@ -543,7 +543,7 @@
 {% include 'admin/offers/_close_modal.html' %}
 
 <script>
-    window.LIVE_ORDERS = {{ orders_json|safe }};
+    window.LIVE_ORDERS = {{ orders_json }};
     window.LIVE_SETS = {{ summary.sets|tojson }};
     window.LIVE_PRODUCTS = {{ summary.products_aggregated|tojson }};
     window.INCLUDE_FINANCIALS = {{ include_financials|tojson }};

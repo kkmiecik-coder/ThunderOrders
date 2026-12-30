@@ -1,7 +1,7 @@
 /**
  * Admin — Pupile: wyszukiwarka użytkowników + „Przyznaj jajko" (spec §5).
  * Wyniki budowane przez DOM API (textContent) — zero innerHTML z danymi użytkownika.
- * window.showToast wstawia HTML — każdy komunikat (także z serwera) idzie przez escapeHtml.
+ * window.showToast wstawia treść jako tekst — komunikatów nie escapujemy drugi raz.
  */
 (function () {
     'use strict';
@@ -26,7 +26,7 @@
     }
 
     function toast(msg, type) {
-        if (typeof window.showToast === 'function') window.showToast(escapeHtml(msg), type || 'info');
+        if (typeof window.showToast === 'function') window.showToast(msg, type || 'info');
     }
 
     /** Odpowiedź → {ok, data}; nie-JSON (302 na login, 500/429 HTML) to data = null, nie SyntaxError. */

@@ -188,6 +188,7 @@ def health_check():
 
 @api_bp.route('/refresh-currency-rates', methods=['POST'])
 @login_required
+@role_required('admin', 'mod')
 def refresh_currency_rates():
     """
     Refresh currency exchange rates (KRW and USD) from NBP API
@@ -242,6 +243,7 @@ def refresh_currency_rates():
 
 @api_bp.route('/products/search', methods=['GET'])
 @login_required
+@role_required('admin', 'mod')
 def search_products():
     """
     Search products by name, SKU, or EAN

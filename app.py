@@ -69,7 +69,9 @@ def create_app(config_name=None):
 
     # Za reverse-proxy (Nginx) — odczytuj prawdziwy IP klienta z X-Forwarded-For.
     # Bez tego request.remote_addr zwraca 127.0.0.1 i rate-limiter traktuje wszystkich jako ten sam IP.
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+    # Host bierzemy wyłącznie z nagłówka Host (x_host=0) i tylko z listy ALLOWED_HOSTS.
+    from utils.adres_sklepu import UstalonyHost
+    app.wsgi_app = ProxyFix(UstalonyHost(app.wsgi_app, app.config), x_for=1, x_proto=1, x_host=0)
 
     # Konfiguracja logowania - upewnij się że logi INFO trafiają do stdout (Gunicorn/journalctl)
     logging.basicConfig(
@@ -98,6 +100,13 @@ def create_app(config_name=None):
         from modules.api_mobile.models import MobileTokenBlocklist
         return MobileTokenBlocklist.contains(jwt_payload['jti'])
 
+    # Każde żądanie z tokenem sprawdza też, czy konto jest dziś aktywne.
+    @jwt.user_lookup_loader
+    def _jwt_user(jwt_header, jwt_payload):
+        from modules.auth.models import User
+        user = db.session.get(User, int(jwt_payload['sub']))
+        return user if user is not None and user.is_active else None
+
     # Błędy warstwy JWT w kopercie API mobilnego ({"success": false, "error": {...}})
     # zamiast domyślnego {"msg": ...}. Statusy bez zmian (401/422) — interceptor
     # w aplikacji mobilnej odświeża token tylko na 401.
@@ -111,6 +120,13 @@ def create_app(config_name=None):
     @jwt.invalid_token_loader
     def _jwt_invalid(reason):
         return _jwt_err('invalid_token', 'Nieprawidłowy token.', 422)
+
+    @jwt.user_lookup_error_loader
+    def _jwt_user_error(jwt_header, jwt_payload):
+        from modules.auth.models import User
+        if db.session.get(User, int(jwt_payload['sub'])) is None:
+            return _jwt_err('user_not_found', 'Nie znaleziono użytkownika.', 401)
+        return _jwt_err('account_inactive', 'Konto jest nieaktywne.', 403)
 
     @jwt.expired_token_loader
     def _jwt_expired(jwt_header, jwt_payload):

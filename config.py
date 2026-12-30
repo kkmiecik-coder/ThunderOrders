@@ -43,6 +43,15 @@ class Config:
         ).split(',') if o.strip()
     ]
 
+    # Adresy, pod którymi działa sklep (bez portu). Linki przy innym hoście budujemy
+    # z CANONICAL_HOST. Test na telefonie w sieci domowej: ALLOWED_HOSTS w .env.
+    CANONICAL_HOST = os.getenv('CANONICAL_HOST', 'thunderorders.cloud')
+    ALLOWED_HOSTS = [
+        h.strip().lower() for h in os.getenv(
+            'ALLOWED_HOSTS', 'thunderorders.cloud,localhost,127.0.0.1'
+        ).split(',') if h.strip()
+    ]
+
     # Session Configuration
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = 'Lax'
@@ -71,6 +80,7 @@ class Config:
     MAIL_USE_SSL = os.getenv('MAIL_USE_SSL', 'True').lower() == 'true'
     MAIL_USERNAME = os.getenv('MAIL_USERNAME', 'noreply@thunderorders.cloud')
     MAIL_PASSWORD = os.getenv('MAIL_PASSWORD')
+    MAIL_DEBUG = False  # bez tego Flask-Mail bierze wartość z DEBUG
     MAIL_DEFAULT_SENDER = os.getenv('MAIL_DEFAULT_SENDER', 'noreply@thunderorders.cloud')
 
     # Exchange Rate API
