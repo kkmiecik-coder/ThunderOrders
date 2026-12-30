@@ -133,7 +133,9 @@ def _update_questions(survey, questions_data):
                 question.options = q_data.get('options')
                 question.is_required = q_data.get('is_required', False)
                 question.sort_order = idx
-                existing_ids.add(q_id)
+                # id z bazy, nie `q_id`: przeglądarka przysyła je jako tekst i
+                # porównanie niżej uznawało każde stare pytanie za usunięte.
+                existing_ids.add(question.id)
         else:
             # Utwórz nowe pytanie
             question = FeedbackQuestion(

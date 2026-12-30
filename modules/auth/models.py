@@ -726,11 +726,9 @@ class User(UserMixin, db.Model):
                                 pass
             db.session.delete(item)
 
-        # 3. Zamówienia — user_id → NULL (zachowujemy dla rachunkowości)
-        from modules.orders.models import Order, OrderComment, ShippingRequest
-        Order.query.filter_by(user_id=user_id).update({'user_id': None})
-        OrderComment.query.filter_by(user_id=user_id).update({'user_id': None})
-        ShippingRequest.query.filter_by(user_id=user_id).update({'user_id': None})
+        # 3. Zamówienia, komentarze i zlecenia wysyłki zostają przy tym koncie
+        #    (rachunkowość): samo konto nie mówi już, czyje było, a orders.user_id
+        #    nie może być puste — zerowanie wywracało całą anonimizację.
 
         # 4. Pupile — żywe odchodzą do gwiazd, imiona (dane użytkownika) znikają,
         #    zdarzenia usunięte (modules/pets/actions.py; bez commitu — commituje wołający)

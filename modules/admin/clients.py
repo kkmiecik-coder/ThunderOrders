@@ -516,13 +516,21 @@ def client_delete(id):
     if client.is_admin():
         return jsonify({'success': False, 'error': 'Nie można usunąć konta administratora.'}), 403
 
+    # Zamówienia muszą zostać (rachunkowość) i muszą mieć właściciela.
+    ile_zamowien = Order.query.filter_by(user_id=client.id).count()
+    if ile_zamowien:
+        return jsonify({
+            'success': False,
+            'error': f'To konto ma zamówienia (liczba: {ile_zamowien}), a te muszą zostać '
+                     f'w systemie — dlatego nie da się go skasować. Możesz je dezaktywować.',
+        }), 409
+
     try:
         client_name = client.full_name
         uid = client.id
 
         # --- Nullify nullable FK references to preserve history ---
         ShippingRequest.query.filter_by(user_id=uid).update({'user_id': None})
-        Order.query.filter_by(user_id=uid).update({'user_id': None})
         Order.query.filter_by(packed_by=uid).update({'packed_by': None})
         OrderComment.query.filter_by(user_id=uid).update({'user_id': None})
         OrderItem.query.filter_by(picked_by=uid).update({'picked_by': None})

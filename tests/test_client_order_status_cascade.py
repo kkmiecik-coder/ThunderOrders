@@ -42,6 +42,10 @@ def _make_poland_batch(db, product_id, qty, status='dostarczone_gom',
         poland_order_id=pol.id, proxy_order_item_id=pitem.id,
         product_id=product_id, quantity=qty,
     ))
+    db.session.flush()
+    # Jak przy tworzeniu paczki w panelu: sztuki od razu przypięte do zamówień.
+    from modules.products.poland_links import odswiez_przypiecia_produktow
+    odswiez_przypiecia_produktow([product_id])
     db.session.commit()
     return pol
 

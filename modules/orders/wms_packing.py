@@ -22,6 +22,12 @@ from utils.activity_logger import log_activity
 from utils.timeutil import iso_utc, utcnow
 
 
+# Zamówienia z tymi statusami nie jadą w kartonie: sprawa zakończona albo paczka
+# już wyszła. Klientka może anulować zamówienie, gdy leży ono w otwartej sesji.
+STATUSY_POZA_KARTONEM = (
+    'anulowane', 'do_zwrotu', 'zwrocone', 'czesciowo_zwrocone', 'wyslane', 'dostarczone')
+
+
 class PackingGroupError(Exception):
     """Pakowania nie da się wykonać — np. grupa pusta albo coś niezebrane."""
 
@@ -130,11 +136,8 @@ def _is_fully_picked(order):
     return total > 0 and picked >= total
 
 
-def get_packing_group(session, shipping_request):
-    """
-    Zamówienia tego zlecenia, które należą do tej sesji WMS i nie są jeszcze
-    spakowane — czyli dokładnie to, co fizycznie ląduje w jednym kartonie.
-    """
+def _niespakowane_w_sesji(session, shipping_request):
+    """Zamówienia zlecenia z tej sesji, których jeszcze nie spakowano."""
     group = []
     for so in session.session_orders:
         if so.packing_completed_at or not so.order:
@@ -143,6 +146,23 @@ def get_packing_group(session, shipping_request):
         if sr and sr.id == shipping_request.id:
             group.append(so.order)
     return group
+
+
+def get_packing_group(session, shipping_request):
+    """
+    Zamówienia tego zlecenia, które należą do tej sesji WMS i nie są jeszcze
+    spakowane — czyli dokładnie to, co fizycznie ląduje w jednym kartonie.
+    """
+    return [o for o in _niespakowane_w_sesji(session, shipping_request)
+            if o.status not in STATUSY_POZA_KARTONEM]
+
+
+def _opis_pominietych(session, shipping_request):
+    """„Nie wkładaj do kartonu: EX/00000012 (Anulowane)” albo None."""
+    pominiete = [f'{o.order_number} ({o.status_display_name})'
+                 for o in _niespakowane_w_sesji(session, shipping_request)
+                 if o.status in STATUSY_POZA_KARTONEM]
+    return 'Nie wkładaj do kartonu: ' + ', '.join(pominiete) if pominiete else None
 
 
 def pack_shipping_request_group(session, shipping_request, packaging_material_id=None,
@@ -158,6 +178,10 @@ def pack_shipping_request_group(session, shipping_request, packaging_material_id
     weszła do bazy jednym kawałkiem albo wcale.
     """
     group = get_packing_group(session, shipping_request)
+    pominiete = _opis_pominietych(session, shipping_request)
+    if not group and pominiete:
+        raise PackingGroupError(
+            f'{shipping_request.request_number}: brak zamówień do spakowania. {pominiete}')
     if not group:
         raise PackingGroupError(
             f'{shipping_request.request_number}: brak zamówień do spakowania '
@@ -196,6 +220,11 @@ def pack_shipping_request_group(session, shipping_request, packaging_material_id
             shipping_request.packaging_material_id = material.id
         else:
             low_stock_warning = 'Wybrane opakowanie już nie istnieje — stan nie został zmieniony'
+
+    # Tym samym kanałem co stan magazynowy — oba ekrany (komputer i telefon) już
+    # pokazują to pole jako ostrzeżenie.
+    if pominiete:
+        low_stock_warning = '. '.join(filter(None, [pominiete, low_stock_warning]))
 
     # Zdjęcie paczki robione jest raz; kopiujemy je na całą grupę.
     photo = next((o.packing_photo for o in group if o.packing_photo), None)

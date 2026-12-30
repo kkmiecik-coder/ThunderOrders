@@ -20,6 +20,23 @@ from utils.closure_settings import get_closure_statuses
 from utils.timeutil import iso_utc, pl_date, utcnow
 
 
+# Statusy zamówień, których sprawa jest już zakończona — ani zamykanie strony,
+# ani masowe anulowanie ich nie nadpisuje.
+CLOSED_ORDER_STATUSES = ('anulowane', 'do_zwrotu', 'zwrocone', 'czesciowo_zwrocone')
+
+
+def _zamowienia_do_zamkniecia(page_id):
+    """Zamówienia strony, których dotyczy jej zamknięcie (w kolejności FIFO).
+
+    Bez zakończonych: anulowane wracało do życia ze statusem „Oczekujące" i mailem,
+    a zamówienie do zwrotu zajmowało miejsce w secie komuś, kto na niego czeka.
+    """
+    return Order.query.filter(
+        Order.offer_page_id == page_id,
+        Order.status.notin_(CLOSED_ORDER_STATUSES),
+    ).order_by(*fifo_order_by()).all()
+
+
 def calculate_set_fulfillment(page_id):
     """
     Główna funkcja obliczająca alokację produktów w setach.
@@ -55,10 +72,7 @@ def calculate_set_fulfillment(page_id):
     if not page:
         raise ValueError(f"Strona Offer o ID {page_id} nie istnieje")
 
-    # Pobierz wszystkie zamówienia dla tej strony (bez anulowanych)
-    orders = Order.query.filter_by(offer_page_id=page_id).filter(
-        Order.status != 'anulowane'
-    ).order_by(*fifo_order_by()).all()
+    orders = _zamowienia_do_zamkniecia(page_id)
 
     result = {
         'page_id': page_id,
@@ -329,7 +343,7 @@ def auto_update_order_statuses(page_id, admin_user_id=None):
     status_partially = statusy['partially_fulfilled']
     status_not = statusy['not_fulfilled']
 
-    orders = Order.query.filter_by(offer_page_id=page_id).all()
+    orders = _zamowienia_do_zamkniecia(page_id)
 
     counts = {
         'fully_fulfilled': 0,
@@ -450,15 +464,16 @@ def close_offer_page(page_id, user_id, send_emails=True):
         raise ValueError("Strona została już całkowicie zamknięta")
 
     try:
+        # Listę ustalamy RAZ, na wejściu: zamówienia, które zamknięcie samo za chwilę
+        # anuluje, mają nadal dostać przeliczoną kwotę i wpis w historii.
+        orders = _zamowienia_do_zamkniecia(page_id)
         # Zachowaj stare total_amount przed alokacją (do logowania)
-        orders = Order.query.filter_by(offer_page_id=page_id).all()
         old_totals = {order.id: float(order.total_amount) if order.total_amount else 0 for order in orders}
 
         # 1. Wykonaj algorytm alokacji (ZMODYFIKOWANY - zeruje ceny, splituje partial)
         allocation_result = calculate_set_fulfillment(page_id)
 
         # 2. Dezaktywuj gratisy w zamówieniach bez fulfilled items
-        orders = Order.query.filter_by(offer_page_id=page_id).all()
         for order in orders:
             non_bonus = [item for item in order.items if not item.is_bonus]
             has_fulfilled = any(
@@ -478,7 +493,6 @@ def close_offer_page(page_id, user_id, send_emails=True):
         status_update_result = auto_update_order_statuses(page_id, user_id)
 
         # 3. NOWE: Przelicz total_amount dla wszystkich zamówień
-        orders = Order.query.filter_by(offer_page_id=page_id).all()
         for order in orders:
             order.recalculate_total_amount()
 
@@ -527,7 +541,8 @@ def close_offer_page(page_id, user_id, send_emails=True):
         if send_emails:
             try:
                 # Email o closure (istniejący)
-                send_closure_emails(page_id, payment_deadline=page.payment_deadline)
+                send_closure_emails(page_id, payment_deadline=page.payment_deadline,
+                                    order_ids=[order.id for order in orders])
 
                 # Email o anulowaniu — tylko dla zamówień sklasyfikowanych jako
                 # not_fulfilled. Wcześniej bramką było istnienie wiersza Settings,
@@ -1344,7 +1359,7 @@ def send_cancellation_emails(page_id, cancelled_order_ids):
         )
 
 
-def send_closure_emails(page_id, payment_deadline=None):
+def send_closure_emails(page_id, payment_deadline=None, order_ids=None):
     """
     Wysyła emaile do wszystkich klientów z podsumowaniem ich zamówień.
     ROZSZERZONE: Dodaje informacje finansowe i dane do przelewu.
@@ -1353,6 +1368,8 @@ def send_closure_emails(page_id, payment_deadline=None):
     Args:
         page_id: ID strony Offer
         payment_deadline: Termin płatności (datetime, opcjonalny) — do użycia w szablonie emaila (Task 11)
+        order_ids: Zamówienia objęte zamknięciem, ustalone PRZED zmianą statusów.
+            Bez nich lista powstaje ze statusów bieżących.
     """
     from utils.email_sender import prepare_email, send_email_batch
     from utils.push_manager import PushManager
@@ -1363,7 +1380,11 @@ def send_closure_emails(page_id, payment_deadline=None):
     if not page:
         return
 
-    orders = Order.query.filter_by(offer_page_id=page_id).all()
+    if order_ids is None:
+        orders = _zamowienia_do_zamkniecia(page_id)
+    else:
+        orders = (Order.query.filter(Order.offer_page_id == page_id, Order.id.in_(order_ids))
+                  .order_by(*fifo_order_by()).all())
 
     # Pobierz aktywne metody płatności
     payment_methods_raw = PaymentMethod.get_active()
@@ -1482,9 +1503,6 @@ def send_closure_emails(page_id, payment_deadline=None):
 # ============================================
 # Masowe anulowanie zamówień (po zamknięciu)
 # ============================================
-
-# Statusy, których masowe anulowanie nie nadpisuje — sprawa jest już zamknięta.
-CLOSED_ORDER_STATUSES = ('anulowane', 'do_zwrotu', 'zwrocone', 'czesciowo_zwrocone')
 
 
 def order_has_payment(order):

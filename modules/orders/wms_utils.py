@@ -507,6 +507,7 @@ def dostarcz_zlecenie(sr, *, source, user=None, powiadom=True, status_juz_ustawi
     from modules.orders.models import OrderStatus
     from utils.activity_logger import log_activity
     from utils.email_manager import EmailManager
+    from utils.offer_closure import CLOSED_ORDER_STATUSES
     from utils.push_manager import PushManager
 
     # Dwa niezależne sygnały „już dostarczone", bo żaden sam nie wystarczy:
@@ -549,7 +550,9 @@ def dostarcz_zlecenie(sr, *, source, user=None, powiadom=True, status_juz_ustawi
     order_status = OrderStatus.query.filter_by(slug='dostarczone', is_active=True).first()
     if order_status:
         for o in sr.orders:
-            if o.status != 'dostarczone':
+            # Anulowane i zwroty nie przyjechały w tej paczce: status zostaje,
+            # a ich rzeczy nie trafiają do kolekcji klientki.
+            if o.status != 'dostarczone' and o.status not in CLOSED_ORDER_STATUSES:
                 o.status = 'dostarczone'
                 zmienione.append(o)
 

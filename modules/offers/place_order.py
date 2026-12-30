@@ -5,6 +5,7 @@ Logika składania zamówień przez strony ofertowe
 
 import time
 import logging
+from datetime import timedelta
 
 from flask_login import current_user
 from decimal import Decimal
@@ -13,7 +14,7 @@ from extensions import db
 from .models import OfferReservation, OfferPage, OfferSetBonus, OfferBonusRequiredProduct
 from .reservation import (
     cleanup_expired_reservations, get_section_products_map, parse_quantity,
-    INVALID_QUANTITY, PRODUCT_NOT_ON_PAGE, PAGE_NOT_ACTIVE,
+    INVALID_QUANTITY, PRODUCT_NOT_ON_PAGE, PAGE_NOT_ACTIVE, RESERVATION_DURATION,
 )
 from modules.orders.models import Order, OrderItem
 from modules.orders.utils import (
@@ -21,7 +22,7 @@ from modules.orders.utils import (
 )
 from utils.activity_logger import log_activity
 from utils.offer_auto_increase import check_and_apply_auto_increase
-from utils.timeutil import iso_utc
+from utils.timeutil import iso_utc, utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -250,12 +251,17 @@ def _place_offer_order_attempt(page, session_id, order_note=None, full_set_items
 
     # Check if there are any items to order (reservations OR full set items)
     if not reservations and not full_set_items:
-        # Double-submit guard: check if order was already placed for this session
-        existing_order = Order.query.filter_by(
-            offer_page_id=page.id,
-            user_id=user.id
+        # Podwójne kliknięcie: poprzednie żądanie zdążyło złożyć zamówienie i zużyć
+        # rezerwacje. Liczy się tylko zamówienie sprzed chwili — krótszej niż życie
+        # rezerwacji, bo wtedy kolejny koszyk nie mógł jeszcze wygasnąć. Starsze to
+        # inny zakup i podziękowanie za nie ukrywałoby, że nowy się nie udał.
+        existing_order = Order.query.filter(
+            Order.offer_page_id == page.id,
+            Order.user_id == user.id,
+            Order.status != 'anulowane',
+            Order.created_at >= utcnow() - timedelta(seconds=RESERVATION_DURATION),
         ).order_by(Order.created_at.desc()).first()
-        if existing_order and existing_order.status != 'anulowane':
+        if existing_order:
             # Addytywnie: order_id/total_amount/items_count jak w pełnym sukcesie,
             # żeby trasa mobilna mogła zwrócić tę samą strukturę (bez KeyError/500).
             # 'total' zostaje dla zgodności wstecznej z webem.
