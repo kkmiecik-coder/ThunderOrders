@@ -243,6 +243,19 @@ def zlecenie_rozliczone(sr):
     return bool(aktywne) and all(o.is_domestic_shipping_settled for o in aktywne)
 
 
+def _koszty_z_okna(order_costs):
+    """{order_id: Decimal} z okna nadawania; puste, zerowe i błędne wpisy pomijamy (jak zapis)."""
+    wynik = {}
+    for wpis in (order_costs or []):
+        try:
+            if wpis.get('order_id') and wpis.get('shipping_cost'):
+                wynik[int(wpis['order_id'])] = Decimal(
+                    str(wpis['shipping_cost'])).quantize(Decimal('0.01'))
+        except (ArithmeticError, ValueError, TypeError):
+            continue
+    return wynik
+
+
 def ship_shipping_request(sr, *, courier=None, tracking_number=None, parcel_size=None,
                           shipping_cost=None, order_costs=None, user=None, wms_session=None,
                           status_juz_ustawiony=False):
@@ -279,6 +292,18 @@ def ship_shipping_request(sr, *, courier=None, tracking_number=None, parcel_size
     # odrzucałby ją zawsze i przejście z panelu nigdy by tu nie dotarło.
     if sr.shipped_at or (sr.status == 'wyslane' and not status_juz_ustawiony):
         raise ShippingRequestAlreadyShipped(f'Zlecenie {sr.request_number} jest już wysłane')
+
+    # Koszty wpisane w oknie nadawania liczą się JUŻ do kontroli zapłaty. Zapis jest
+    # niżej, więc bez tego paczka z wyższym kosztem wyjeżdżała z niedopłatą.
+    nowe_koszty = _koszty_z_okna(order_costs)
+    niedoplata = sum((max(Decimal('0.00'), nowe_koszty[o.id] - o.stage_4_paid)
+                      for o in sr.active_orders if o.id in nowe_koszty), Decimal('0.00'))
+    if niedoplata > 0:
+        raise ShippingRequestUnpaid(
+            f'Zlecenie {sr.request_number}: przy nowym koszcie brakuje {niedoplata} zł za '
+            f'wysyłkę. Zapisz koszt przez „Dodaj koszty” i poczekaj na dopłatę albo '
+            f'zarejestruj wpłatę w zamówieniu.'
+        )
 
     # Bramka z DANYCH — odporna na każdą ścieżkę zapisu statusu, także tę,
     # która dopiero powstanie. Sprawdzamy ją PRZED bramką statusową, żeby

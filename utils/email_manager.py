@@ -1862,7 +1862,7 @@ class EmailManager:
         if product_status in ('none', 'rejected'):
             unpaid_stages.append({
                 'name': 'Płatność za produkt',
-                'amount': float(order.effective_total or order.total_amount or 0),
+                'amount': float(order.stage_1_remaining),
                 'status': product_status
             })
 
@@ -1918,13 +1918,7 @@ class EmailManager:
         if status not in ('none', 'rejected'):
             return None
 
-        if stage == 'product':
-            # Etap produktowy (E1): mail ma pokazywać kwotę faktycznie należną
-            # przy częściowej realizacji (effective_total), a nie pełną
-            # total_amount jak kafelek/lista zaległości w adminie.
-            amount = order.effective_total or order.total_amount
-        else:
-            amount = definition['amount'](order)
+        amount = definition['amount'](order)
         unpaid_stages = [{
             'name': definition['label'],
             'amount': float(amount or 0),
@@ -1960,7 +1954,7 @@ class EmailManager:
                 'order_number': order.order_number,
                 'customer_name': order.customer_name or 'Brak',
                 'customer_email': order.customer_email or 'Brak',
-                'amount': float(order.effective_total or order.total_amount or 0),
+                'amount': float(order.stage_1_remaining),
             })
 
         try:

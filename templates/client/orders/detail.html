@@ -350,7 +350,7 @@
                     <div class="od-pay__row">
                         <span>Produkty</span>
                         <span class="od-pay__badge od-pay__badge--{{ pc_status }}">
-                            {% if pc_status == 'none' %}Brak{% elif pc_status == 'pending' %}Weryfikacja{% elif pc_status == 'approved' %}Zatwierdzona{% elif pc_status == 'rejected' %}Odrzucona{% endif %}
+                            {% if pc_status == 'none' %}{% if order.stage_1_paid > 0 %}Dopłata{% else %}Brak{% endif %}{% elif pc_status == 'pending' %}Weryfikacja{% elif pc_status == 'approved' %}Zatwierdzona{% elif pc_status == 'rejected' %}Odrzucona{% endif %}
                         </span>
                         <span class="od-pay__amount">{{ "%.2f"|format(order.effective_total) }} PLN</span>
                     </div>
@@ -400,7 +400,7 @@
                         <span>Dostawa PL</span>
                         {% if s4_status %}
                         <span class="od-pay__badge od-pay__badge--{{ s4_status }}">
-                            {% if s4_status == 'none' %}Brak{% elif s4_status == 'pending' %}Weryfikacja{% elif s4_status == 'approved' %}Zatwierdzona{% elif s4_status == 'rejected' %}Odrzucona{% endif %}
+                            {% if s4_status == 'none' %}{% if order.stage_4_paid > 0 %}Dopłata{% else %}Brak{% endif %}{% elif s4_status == 'pending' %}Weryfikacja{% elif s4_status == 'approved' %}Zatwierdzona{% elif s4_status == 'rejected' %}Odrzucona{% endif %}
                         </span>
                         {% endif %}
                         <span class="od-pay__amount">
@@ -414,10 +414,10 @@
 
                     {# --- Total (offer) --- #}
                     {% set remaining =
-                        (order.effective_total if order.product_payment_status != 'approved' else 0)
+                        order.stage_1_remaining
                         + (order.stage_2_remaining if (order.payment_stages == 4 and order.stage_2_status != 'approved' and order.proxy_shipping_total > 0) else 0)
                         + (order.stage_3_remaining if (order.stage_3_status != 'approved' and order.customs_vat_total > 0) else 0)
-                        + ((order.shipping_cost) if (order.stage_4_status != 'approved' and order.shipping_cost and order.shipping_cost > 0) else 0)
+                        + order.stage_4_remaining
                     %}
                     <div class="od-pay__total">
                         <span>Do zapłaty</span>
@@ -439,8 +439,8 @@
 
                     {# --- Total (non-offer) --- #}
                     {% set remaining_ne =
-                        (order.effective_total if order.product_payment_status != 'approved' else 0)
-                        + ((order.shipping_cost) if (order.shipping_cost and order.shipping_cost > 0) else 0)
+                        order.stage_1_remaining
+                        + order.stage_4_remaining
                     %}
                     <div class="od-pay__total">
                         <span>Do zapłaty</span>

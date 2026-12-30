@@ -202,9 +202,9 @@ def test_zero_customs_order_reaches_fully_paid(db, make_user, make_order):
     o = make_order(u, order_type='pre_order', status='nowe', payment_stages=3,
                    offer_page_id=page.id,
                    customs_vat_sale_cost=Decimal('0.00'), shipping_cost=Decimal('15.00'))
-    for stage in ('product', 'domestic_shipping'):
+    for stage, kwota in (('product', '100.00'), ('domestic_shipping', '15.00')):
         db.session.add(PaymentConfirmation(order_id=o.id, payment_stage=stage,
-                                           amount=Decimal('10.00'), status='approved'))
+                                           amount=Decimal(kwota), status='approved'))
     db.session.commit()
     buckets = get_confirmation_orders(u.id)
     assert o.id in [x.id for x in buckets['recent_paid']]

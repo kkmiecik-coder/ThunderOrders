@@ -914,7 +914,7 @@ class Order(db.Model):
         """Zwraca obiekt PaymentConfirmation dla etapu 'product' (jeśli istnieje)."""
         if hasattr(self, '_cached_payment_confirmations'):
             return self._get_cached_confirmation('product')
-        return self.payment_confirmations.filter_by(payment_stage='product').first()
+        return self._newest_confirmation('product')
 
     @property
     def has_product_payment_confirmation(self):
@@ -924,11 +924,31 @@ class Order(db.Model):
 
     @property
     def product_payment_status(self):
-        """Status płatności za produkt: 'none', 'pending', 'approved', 'rejected'"""
-        conf = self.product_payment_confirmation
-        if not conf:
-            return 'none'
-        return conf.status
+        """Status płatności za produkt: 'none', 'pending', 'approved', 'rejected'.
+
+        Po kwocie, jak pozostałe etapy: gdy zamówienie podrożało po wpłacie, wraca 'none'.
+        """
+        return self._status_z_reszty(self.product_payment_confirmation, 'product',
+                                     self.stage_1_remaining)
+
+    @property
+    def stage_1_paid(self):
+        """Suma ZATWIERDZONYCH wpłat za E1 (produkt)."""
+        return self._stage_paid('product')
+
+    @property
+    def stage_1_remaining(self):
+        """Ile jeszcze zostało do zapłaty za E1. Nigdy ujemne (nadpłata = 0).
+
+        Pozycje czytamy dopiero, gdy z samej kolumny wychodzi dług — status liczy się
+        dla tysięcy zamówień naraz. Niezrealizowane sztuki nie są należnością.
+        """
+        from decimal import Decimal
+        naleznosc = Decimal(str(self.total_amount or 0))
+        reszta = self._stage_remaining('product', naleznosc)
+        if reszta > 0 and self.items:
+            reszta = self._stage_remaining('product', min(naleznosc, self.effective_total))
+        return reszta
 
     @property
     def can_upload_product_payment(self):
@@ -958,18 +978,64 @@ class Order(db.Model):
         elif self.status not in allowed_statuses:
             return False
 
-        conf = self.product_payment_confirmation
-        if conf and conf.is_approved:
-            return False  # Już zatwierdzone
+        return self.product_payment_status != 'approved'
 
-        return True
-
-    # === E2/E3: rozliczenie po KWOCIE ===
+    # === Rozliczenie etapów po KWOCIE ===
     #
     # Zamówienie z produktami z kilku partii dostaje koszt wysyłki z Korei i cło
     # w częściach. Gdy pierwsza część jest już opłacona, należność rośnie, a klient
     # dopłaca RÓŻNICĘ osobnym potwierdzeniem — dlatego liczy się suma zatwierdzonych
-    # wpłat, a nie to, czy zatwierdzona wpłata istnieje (PO/3059).
+    # wpłat, a nie to, czy zatwierdzona wpłata istnieje (PO/3059). Tak samo produkt
+    # (dołożona rzecz) i wysyłka PL (korekta wyceny).
+
+    def _newest_confirmation(self, stage):
+        """Najnowsze potwierdzenie etapu. Zwrot nadpłaty (kwota ujemna) nim nie jest —
+        inaczej przykrywałby dowód wpłaty klienta."""
+        return PaymentConfirmation.query.filter(
+            PaymentConfirmation.order_id == self.id,
+            PaymentConfirmation.payment_stage == stage,
+            PaymentConfirmation.amount >= 0,
+        ).order_by(PaymentConfirmation.id.desc()).first()
+
+    @property
+    def suma_zatwierdzonych_wplat(self):
+        """Suma zatwierdzonych wpłat ze wszystkich etapów (zwroty odejmują)."""
+        from decimal import Decimal
+        suma = db.session.query(func.coalesce(func.sum(PaymentConfirmation.amount), 0)).filter(
+            PaymentConfirmation.order_id == self.id,
+            PaymentConfirmation.status == 'approved',
+        ).scalar()
+        return Decimal(str(suma or 0)).quantize(Decimal('0.01'))
+
+    def przelicz_wplaty(self):
+        """Ustawia `paid_amount` na sumę zatwierdzonych wpłat — JEDYNE miejsce zapisu tej kwoty.
+
+        Wołać po każdej zmianie statusu lub kwoty potwierdzenia, przed commitem.
+        Doliczanie „po trochu” podwajało wpłatę wpisaną wcześniej ręcznie (PO/461).
+        """
+        db.session.flush()
+        self.paid_amount = self.suma_zatwierdzonych_wplat
+
+    @property
+    def nadplaty(self):
+        """Etapy, za które wpłacono więcej, niż dziś kosztują: [{'stage', 'label', 'amount'}].
+
+        Tylko dla obsługi — klientowi tego nie pokazujemy (decyzja z 30.12.2026).
+        """
+        from decimal import Decimal
+        etapy = [('product', 'Produkty', self.total_amount)]
+        if self.payment_stages == 4:
+            etapy.append(('korean_shipping', 'Dostawa Proxy', self.proxy_shipping_cost))
+        if self.order_type != 'on_hand':
+            etapy.append(('customs_vat', 'CŁO/VAT', self.customs_vat_sale_cost))
+        etapy.append(('domestic_shipping', 'Dostawa PL', self.shipping_cost))
+        wynik = []
+        for stage, label, naleznosc in etapy:
+            nadwyzka = self._stage_paid(stage) - Decimal(str(naleznosc or 0))
+            if nadwyzka > 0:
+                wynik.append({'stage': stage, 'label': label,
+                              'amount': nadwyzka.quantize(Decimal('0.01'))})
+        return wynik
 
     def _stage_paid(self, stage):
         from decimal import Decimal
@@ -987,6 +1053,9 @@ class Order(db.Model):
         return max(Decimal('0.00'), due - self._stage_paid(stage))
 
     def _stage_status_by_amount(self, conf, stage, due):
+        return self._status_z_reszty(conf, stage, self._stage_remaining(stage, due))
+
+    def _status_z_reszty(self, conf, stage, reszta):
         """Status etapu z uwzględnieniem niedopłaty.
 
         Zatwierdzona wpłata mniejsza od należności daje 'none' — etap znów jest do
@@ -996,10 +1065,9 @@ class Order(db.Model):
         if not conf:
             return 'none'
         if conf.status == 'approved':
-            return 'none' if self._stage_remaining(stage, due) > 0 else 'approved'
+            return 'none' if reszta > 0 else 'approved'
         if conf.status == 'rejected':
-            paid = self._stage_paid(stage)
-            return 'approved' if paid > 0 and paid >= due else 'rejected'
+            return 'approved' if reszta <= 0 and self._stage_paid(stage) > 0 else 'rejected'
         return conf.status
 
     # === E2: Wysyłka z Korei (TYLKO dla 4-płatnościowych) ===
@@ -1012,10 +1080,7 @@ class Order(db.Model):
         if hasattr(self, '_cached_payment_confirmations'):
             return self._get_cached_confirmation('korean_shipping')
         # NAJNOWSZY wiersz — etap dopuszcza dopłatę (patrz stage_4_confirmation).
-        return PaymentConfirmation.query.filter_by(
-            order_id=self.id,
-            payment_stage='korean_shipping'
-        ).order_by(PaymentConfirmation.id.desc()).first()
+        return self._newest_confirmation('korean_shipping')
 
     @property
     def stage_2_name(self):
@@ -1050,10 +1115,7 @@ class Order(db.Model):
         if hasattr(self, '_cached_payment_confirmations'):
             return self._get_cached_confirmation('customs_vat')
         # NAJNOWSZY wiersz — etap dopuszcza dopłatę (patrz stage_4_confirmation).
-        return PaymentConfirmation.query.filter_by(
-            order_id=self.id,
-            payment_stage='customs_vat'
-        ).order_by(PaymentConfirmation.id.desc()).first()
+        return self._newest_confirmation('customs_vat')
 
     @property
     def stage_3_name(self):
@@ -1095,10 +1157,7 @@ class Order(db.Model):
         # NAJNOWSZY wiersz, nie pierwszy z brzegu: etap dopuszcza dopłatę, więc
         # potwierdzeń może być kilka, a właściwości etapu (status, badge, kubełek
         # na liście) mają pokazywać stan bieżący — nie ten sprzed korekty wyceny.
-        return PaymentConfirmation.query.filter_by(
-            order_id=self.id,
-            payment_stage='domestic_shipping'
-        ).order_by(PaymentConfirmation.id.desc()).first()
+        return self._newest_confirmation('domestic_shipping')
 
     @property
     def stage_4_name(self):
@@ -1108,10 +1167,8 @@ class Order(db.Model):
     @property
     def stage_4_status(self):
         """Status E4: none/pending/approved/rejected"""
-        conf = self.stage_4_confirmation
-        if not conf:
-            return 'none'
-        return conf.status
+        return self._status_z_reszty(self.stage_4_confirmation, 'domestic_shipping',
+                                     self.stage_4_remaining)
 
     # === Helper: Can upload dla E2-E4 ===
 
@@ -1142,13 +1199,7 @@ class Order(db.Model):
         skasowaniu poprzedniego zlecenia), klient dopłaca RÓŻNICĘ osobnym
         dowodem. Rozliczenie liczy się z sumy, nie z istnienia wiersza.
         """
-        from decimal import Decimal
-        suma = db.session.query(func.coalesce(func.sum(PaymentConfirmation.amount), 0)).filter(
-            PaymentConfirmation.order_id == self.id,
-            PaymentConfirmation.payment_stage == 'domestic_shipping',
-            PaymentConfirmation.status == 'approved',
-        ).scalar()
-        return Decimal(str(suma or 0))
+        return self._stage_paid('domestic_shipping')
 
     @property
     def stage_4_remaining(self):

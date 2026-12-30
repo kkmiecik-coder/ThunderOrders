@@ -38,13 +38,12 @@ def order_stage_keys(order):
 def stage_amount(order, stage):
     """Autorytatywna kwota etapu (przeniesione 1:1 z webowej pętli, l. 351-358).
 
-    E2–E4 zwracają kwotę POZOSTAŁĄ do zapłaty, nie pełną należność: gdy koszt
+    Zwraca kwotę POZOSTAŁĄ do zapłaty, nie pełną należność: gdy koszt
     wzrósł po zaksięgowaniu wpłaty (korekta, kolejna partia z Korei), klient dopłaca
     różnicę, a nie całość drugi raz (inaczej `paid_amount` urósłby o zawyżoną kwotę).
-    Produkt ma jedno potwierdzenie na całość.
     """
     return {
-        'product': order.effective_total,
+        'product': order.stage_1_remaining,
         'korean_shipping': order.stage_2_remaining,
         'customs_vat': order.stage_3_remaining,
         'domestic_shipping': order.stage_4_remaining,
@@ -108,14 +107,12 @@ def record_bulk_payment_proofs(user, order_stages, saved_filename, payment_metho
                 order_id=order.id, payment_stage=stage
             ).order_by(PaymentConfirmation.id.desc()).first()
             if existing and existing.is_approved:
-                # E2–E4 dopuszczają DOPŁATĘ: należność potrafi wzrosnąć po
-                # zaksięgowaniu wpłaty (korekta wyceny, kolejna partia z Korei),
+                # Etap dopuszcza DOPŁATĘ: należność potrafi wzrosnąć po
+                # zaksięgowaniu wpłaty (dołożona rzecz, korekta wyceny, kolejna partia z Korei),
                 # a klient nie ma wtedy jak dopłacić, jeśli traktujemy etap jako
                 # zamknięty. Powstaje NOWY wiersz na różnicę — nadpisanie
                 # zatwierdzonego skasowałoby dowód i zawyżyło paid_amount.
-                # Produkt ma jedno potwierdzenie na całość: dla niego zostaje
-                # defensywny skip (P2).
-                if stage == 'product' or amount <= 0:
+                if amount <= 0:
                     continue
                 existing = None
             if existing:
@@ -222,6 +219,18 @@ def get_confirmation_orders(user_id):
         or not order.offer_page
         or order.offer_page.is_fully_closed
     ]
+
+    # Sumy wpłat jednym zapytaniem — strona pyta o nie po kilka razy na zamówienie.
+    wplaty = {}
+    for order_id, stage, suma in db.session.query(
+            PaymentConfirmation.order_id, PaymentConfirmation.payment_stage,
+            func.sum(PaymentConfirmation.amount)).filter(
+            PaymentConfirmation.order_id.in_([o.id for o in all_orders]),
+            PaymentConfirmation.status == 'approved').group_by(
+            PaymentConfirmation.order_id, PaymentConfirmation.payment_stage):
+        wplaty.setdefault(order_id, {})[stage] = Decimal(str(suma))
+    for order in all_orders:
+        order._cached_stage_paid = wplaty.get(order.id, {})
 
     payable, recent_paid, archived = [], [], []
     for order in all_orders:

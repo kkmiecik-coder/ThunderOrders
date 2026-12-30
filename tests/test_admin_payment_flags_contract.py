@@ -30,21 +30,6 @@ def zamowienie_z_clem(db, make_user, make_order):
     return o
 
 
-def test_endpoint_platnosci_zwraca_komplet_flag(client, login, admin, zamowienie_z_clem):
-    login(admin)
-
-    r = client.post(f'/admin/orders/{zamowienie_z_clem.id}/payment',
-                    json={'paid_amount': 120.00})
-
-    assert r.status_code == 200
-    data = r.get_json()
-    assert all(f in data for f in FLAGI), data
-    # Zaległe cło → badge nie może być zielony
-    assert data['is_fully_paid'] is False
-    assert data['is_overpaid'] is False
-    assert data['is_partially_paid'] is True
-
-
 def test_endpoint_edycji_kosztu_zwraca_komplet_flag(client, login, admin, zamowienie_z_clem):
     login(admin)
 

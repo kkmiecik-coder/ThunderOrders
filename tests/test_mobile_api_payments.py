@@ -43,9 +43,11 @@ def _tiny_png():
     return buf
 
 
-def _add_payment(db, order, stage, status='pending', amount=Decimal('20.00'),
+def _add_payment(db, order, stage, status='pending', amount=None,
                  proof_file='proof.jpg', updated_at=None):
     from modules.orders.models import PaymentConfirmation
+    if amount is None:   # etap opłacony = wpłata pokrywa należność
+        amount = order.total_amount if stage == 'product' else Decimal('20.00')
     pc = PaymentConfirmation(order_id=order.id, payment_stage=stage,
                              amount=amount, status=status, proof_file=proof_file)
     db.session.add(pc); db.session.commit()

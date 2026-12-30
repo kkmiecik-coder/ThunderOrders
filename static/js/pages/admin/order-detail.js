@@ -889,5 +889,45 @@
         });
     })();
 
+    // ==========================================
+    // Nadpłaty i przeliczenie „Zapłacono”
+    // ==========================================
+    async function wyslijIPrzeladuj(btn, url, body) {
+        btn.disabled = true;
+        try {
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCSRFToken() },
+                body: JSON.stringify(body || {})
+            });
+            const dane = await res.json();
+            window.showToast(dane.message || 'Nie udało się zapisać zmiany.', dane.success ? 'success' : 'error');
+            if (dane.success) {
+                window.location.reload();
+                return;
+            }
+        } catch (err) {
+            window.showToast('Błąd połączenia. Spróbuj ponownie.', 'error');
+        }
+        btn.disabled = false;
+    }
+
+    document.addEventListener('click', function (e) {
+        const zwrot = e.target.closest('.js-settle-overpaid');
+        if (zwrot) {
+            const pytanie = `Czy nadpłata ${zwrot.dataset.amount} PLN (${zwrot.dataset.label}) jest już ` +
+                'oddana klientowi albo zaliczona na coś innego? System sam nie robi przelewu.';
+            if (confirm(pytanie)) {
+                wyslijIPrzeladuj(zwrot, `/admin/payment-confirmations/refund/${zwrot.dataset.orderId}`,
+                    { payment_stage: zwrot.dataset.stage });
+            }
+            return;
+        }
+        const przelicz = e.target.closest('#recalculatePayment');
+        if (przelicz) {
+            wyslijIPrzeladuj(przelicz, `/admin/orders/${przelicz.dataset.orderId}/payment/recalculate`);
+        }
+    });
+
     console.log('Order detail JavaScript initialized');
 })();
