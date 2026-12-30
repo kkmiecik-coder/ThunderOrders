@@ -9,7 +9,7 @@ STAGE_DEFINITIONS = {
     'product': {
         'label': 'Płatność za produkt',
         'status': lambda order: order.product_payment_status,
-        'amount': lambda order: order.total_amount,
+        'amount': lambda order: order.stage_1_remaining,
         'deadline': lambda order: order.get_product_deadline(),
         'applies': lambda order: True,
     },
@@ -30,7 +30,7 @@ STAGE_DEFINITIONS = {
     'domestic_shipping': {
         'label': 'Wysyłka krajowa (PL)',
         'status': lambda order: order.stage_4_status,
-        'amount': lambda order: order.shipping_cost,
+        'amount': lambda order: order.stage_4_remaining,
         'deadline': lambda order: order.get_shipping_pl_deadline(),
         'applies': lambda order: True,
     },
@@ -103,7 +103,7 @@ def _load_active_orders_preloaded():
     order_ids = [order.id for order in orders]
     poland_items_by_order_id = {}
     confirmations_by_order_id = {}
-    paid_by_order_id = {}  # {order_id: {etap: suma zatwierdzonych}} — dopłaty E2/E3
+    paid_by_order_id = {}  # {order_id: {etap: suma zatwierdzonych}} — dopłaty
     if order_ids:
         links = (
             PolandOrderItemOrder.query
@@ -126,7 +126,8 @@ def _load_active_orders_preloaded():
             # wiersz etapu — parytet z `stage_4_confirmation`. E4 dopuszcza
             # dopłatę, więc potwierdzeń bywa kilka, a setdefault zostawiał tu
             # najstarsze i serwis zaległości pokazywałby stan sprzed korekty.
-            confirmations_by_order_id.setdefault(conf.order_id, {})[conf.payment_stage] = conf
+            if conf.amount >= 0:  # zwrot nadpłaty nie przykrywa dowodu wpłaty
+                confirmations_by_order_id.setdefault(conf.order_id, {})[conf.payment_stage] = conf
             if conf.status == 'approved':
                 wplaty = paid_by_order_id.setdefault(conf.order_id, {})
                 wplaty[conf.payment_stage] = wplaty.get(conf.payment_stage, 0) + conf.amount

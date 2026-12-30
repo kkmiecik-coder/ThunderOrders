@@ -134,7 +134,7 @@ def test_klientka_doplaca_roznice_a_stary_dowod_zostaje(db, zam, client, login, 
     assert zam.remaining_to_pay == 0 and zam.stage_2_status == 'approved'
 
 
-def test_produkt_dalej_ma_jedno_potwierdzenie(db, zam, monkeypatch):
+def test_oplacony_produkt_nie_przyjmuje_drugiego_dowodu(db, zam, monkeypatch):
     from modules.client import payment_confirmation_service as svc
     monkeypatch.setattr(svc, '_submit_ocr', lambda *a: None)
     monkeypatch.setattr(svc, '_notify_admins', lambda *a: None)

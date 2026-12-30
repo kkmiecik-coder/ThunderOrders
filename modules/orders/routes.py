@@ -58,6 +58,7 @@ ORDER_ACTION_CONFIG = {
     'order_products_added': {'label': 'Dodano produkty', 'icon': '➕'},
     'order_field_updated': {'label': 'Zaktualizowano dane zamówienia', 'icon': '✏️'},
     'order_payment_updated': {'label': 'Zaktualizowano płatność', 'icon': '💳'},
+    'payment_overpayment_settled': {'label': 'Rozliczono nadpłatę', 'icon': '💳'},
     'tracking_number_added': {'label': 'Dodano numer śledzenia', 'icon': '🚚'},
     'tracking_number_updated': {'label': 'Zaktualizowano numer śledzenia', 'icon': '🚚'},
     'shipping_requested': {'label': 'Utworzono zlecenie wysyłki', 'icon': '📬'},
@@ -861,74 +862,32 @@ def admin_issue_refund(order_id):
 # PAYMENT ENDPOINT
 # ====================
 
-@orders_bp.route('/admin/orders/<int:order_id>/payment', methods=['POST'])
+@orders_bp.route('/admin/orders/<int:order_id>/payment/recalculate', methods=['POST'])
 @login_required
-@role_required('admin', 'mod')
-def admin_update_payment(order_id):
-    """
-    Update order payment amount.
-    Returns JSON response.
+@role_required('admin')
+def admin_recalculate_payment(order_id):
+    """Ustawia „Zapłacono” na sumę zatwierdzonych wpłat.
+
+    Potrzebne tylko zamówieniom z czasów, gdy kwotę wpisywało się ręcznie.
     """
     order = Order.query.get_or_404(order_id)
+    bylo = float(order.paid_amount or 0)
+    order.przelicz_wplaty()
+    db.session.commit()
 
-    try:
-        data = request.get_json()
-        paid_amount = data.get('paid_amount')
-
-        if paid_amount is None:
-            return jsonify({
-                'success': False,
-                'message': 'Kwota płatności jest wymagana'
-            }), 400
-
-        # Convert to Decimal
-        try:
-            paid_amount = Decimal(str(paid_amount))
-        except:
-            return jsonify({
-                'success': False,
-                'message': 'Nieprawidłowa kwota'
-            }), 400
-
-        if paid_amount < 0:
-            return jsonify({
-                'success': False,
-                'message': 'Kwota nie może być ujemna'
-            }), 400
-
-        # Store old value for logging
-        old_paid_amount = order.paid_amount
-
-        # Update payment
-        order.paid_amount = paid_amount
-        order.updated_at = utcnow()
-        db.session.commit()
-
-        # Activity log
-        log_activity(
-            user=current_user,
-            action='order_payment_updated',
-            entity_type='order',
-            entity_id=order.id,
-            old_value={'paid_amount': float(old_paid_amount) if old_paid_amount else 0},
-            new_value={'paid_amount': float(paid_amount)}
-        )
-
-        return jsonify({
-            'success': True,
-            'message': 'Płatność została zaktualizowana',
-            'paid_amount': float(paid_amount),
-            'is_fully_paid': order.is_fully_paid,
-            'is_partially_paid': order.is_partially_paid,
-            'is_overpaid': order.is_overpaid
-        })
-
-    except Exception as e:
-        db.session.rollback()
-        return jsonify({
-            'success': False,
-            'message': f'Błąd: {str(e)}'
-        }), 500
+    log_activity(
+        user=current_user,
+        action='order_payment_updated',
+        entity_type='order',
+        entity_id=order.id,
+        old_value={'paid_amount': bylo},
+        new_value={'paid_amount': float(order.paid_amount)}
+    )
+    return jsonify({
+        'success': True,
+        'message': f'Zapłacono: {order.paid_amount} zł, zgodnie z zatwierdzonymi wpłatami.',
+        'paid_amount': float(order.paid_amount),
+    })
 
 
 # ====================
@@ -2041,7 +2000,8 @@ def client_detail(order_id):
 
     # Also show map for 'oczekujace' if product payment is approved (products ordered)
     tracking_proxy_status = None
-    if not show_tracking_map and order.status == 'oczekujace' and order.product_payment_status == 'approved':
+    if not show_tracking_map and order.status == 'oczekujace' and (
+            order.product_payment_status == 'approved' or order.stage_1_paid > 0):
         from modules.products.models import ProxyOrderItem, ProxyOrder
         proxy_item = ProxyOrderItem.query.filter_by(order_id=order.id).first()
         if proxy_item:
@@ -3424,11 +3384,16 @@ def admin_add_products(order_id):
             if not product or not product.is_active:
                 continue
 
-            # Sprawdź czy produkt już jest w zamówieniu
-            existing_item = OrderItem.query.filter_by(
-                order_id=order_id,
-                product_id=product_id
-            ).first()
+            # Łączymy tylko ze zwykłą pozycją w tej samej cenie. Gratis, pozycja
+            # niezrealizowana albo rozliczona po zamknięciu strony wciągnęłaby
+            # nowe sztuki za 0 zł.
+            cena = Decimal(str(product.sale_price or 0))
+            existing_item = next((
+                i for i in OrderItem.query.filter_by(
+                    order_id=order_id, product_id=product_id).order_by(OrderItem.id)
+                if not i.is_bonus and i.is_set_fulfilled is not False
+                and i.fulfilled_quantity is None and i.price == cena
+            ), None)
 
             if existing_item:
                 # Dodaj do istniejącej pozycji
@@ -3520,6 +3485,10 @@ def admin_update_item(order_id, item_id):
         old_price = float(item.price)
 
         # Aktualizuj item
+        # Sztuki dopisane ręcznie po zamknięciu strony są zrealizowane — bez tego
+        # suma liczyłaby tylko dawną ilość i dopłata by nie wyszła.
+        if item.fulfilled_quantity is not None and item.fulfilled_quantity == item.quantity:
+            item.fulfilled_quantity = quantity
         item.quantity = quantity
         item.price = price
         item.total = quantity * price

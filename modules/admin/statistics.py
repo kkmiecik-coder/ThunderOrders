@@ -261,9 +261,13 @@ def statistics_orders():
     avg_order = float(total_revenue) / total_non_cancelled if total_non_cancelled > 0 else 0
 
     # % w pełni opłaconych
-    fully_paid = db.session.query(func.count(Order.id)).filter(
+    from modules.orders.platnosci import brakujace_wplaty
+    wplaty, brakuje = brakujace_wplaty()
+    fully_paid = db.session.query(func.count(Order.id)).outerjoin(
+        wplaty, wplaty.c.order_id == Order.id
+    ).filter(
         Order.status != 'anulowane',
-        Order.paid_amount >= (Order.total_amount + Order.shipping_cost)
+        brakuje == 0
     ).scalar() or 0
     pct_fully_paid = (fully_paid / total_non_cancelled * 100) if total_non_cancelled > 0 else 0
 

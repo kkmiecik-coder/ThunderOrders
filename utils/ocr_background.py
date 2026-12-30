@@ -166,8 +166,7 @@ def _process_ocr_internal(task_data):
 
             # Zaktualizuj paid_amount
             order = conf.order
-            current_paid = Decimal(str(order.paid_amount)) if order.paid_amount else Decimal('0.00')
-            order.paid_amount = current_paid + Decimal(str(conf.amount))
+            order.przelicz_wplaty()
 
             auto_approved_confs.append(conf)
 

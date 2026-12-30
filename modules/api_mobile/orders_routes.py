@@ -101,7 +101,8 @@ def _serialize_payment_stages(order):
     stages = []
     # E1 — zawsze
     stages.append(_stage_entry(
-        'product', 'E1', _STAGE_LABELS['product'], order.effective_total,
+        'product', 'E1', _STAGE_LABELS['product'],
+        order.stage_1_remaining or order.effective_total,
         order.product_payment_status, order.can_upload_product_payment,
         None, order.product_payment_confirmation))
     # E2 — tylko 4-etapowe
@@ -120,7 +121,8 @@ def _serialize_payment_stages(order):
             order.get_customs_vat_deadline(), order.stage_3_confirmation))
     # E4 — zawsze
     stages.append(_stage_entry(
-        'domestic_shipping', 'E4', _STAGE_LABELS['domestic_shipping'], order.shipping_cost,
+        'domestic_shipping', 'E4', _STAGE_LABELS['domestic_shipping'],
+        order.stage_4_remaining or order.shipping_cost,
         order.stage_4_status, order.can_upload_stage_4,
         order.get_shipping_pl_deadline(), order.stage_4_confirmation))
     return stages

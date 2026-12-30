@@ -26,9 +26,11 @@ def _add_item(db, order, product=None, quantity=1, price=Decimal('10.00'),
     return it
 
 
-def _add_payment(db, order, stage, status='pending', amount=Decimal('20.00'),
+def _add_payment(db, order, stage, status='pending', amount=None,
                  proof_file='proof.jpg'):
     from modules.orders.models import PaymentConfirmation
+    if amount is None:   # etap opłacony = wpłata pokrywa należność
+        amount = order.total_amount if stage == 'product' else Decimal('20.00')
     pc = PaymentConfirmation(order_id=order.id, payment_stage=stage,
                              amount=amount, status=status, proof_file=proof_file)
     db.session.add(pc); db.session.commit()

@@ -96,7 +96,7 @@ def _odlacz_wplaty(order):
         # Powód widzi nowa klientka — bez danych poprzedniej.
         conf.rejection_reason = 'Zamówienie zostało przepisane na Ciebie — prosimy o wpłatę.'
     wplacono = Decimal(str(order.paid_amount or 0))
-    order.paid_amount = Decimal('0.00')
+    order.przelicz_wplaty()
     if not etapy and wplacono <= 0:
         return ''
     szczegoly = f' ({", ".join(etapy)})' if etapy else ''
@@ -348,12 +348,12 @@ def _przenies_wplaty(order, nowe, udzialy):
                 continue
             udzial -= ruch
             conf.amount = _q(conf.amount) - ruch
-            order.paid_amount = max(Decimal('0.00'), _q(order.paid_amount) - ruch)
             db.session.add(PaymentConfirmation(
                 order_id=nowe.id, payment_stage=etap, amount=ruch, status='approved',
                 payment_method_id=conf.payment_method_id, proof_file=None,
                 uploaded_at=conf.uploaded_at))
-            nowe.paid_amount = _q(nowe.paid_amount) + ruch
+    order.przelicz_wplaty()
+    nowe.przelicz_wplaty()
 
 
 def _przenies_powiazania_partii(order, nowe, sztuki_na_produkt):

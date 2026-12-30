@@ -1149,6 +1149,9 @@ def register_cli_commands(app):
             for order in orders:
                 if order.product_payment_status not in ('none', 'rejected'):
                     continue
+                # Dopłata za rzecz dołożoną po terminie to nie przekroczony termin.
+                if order.stage_1_paid > 0:
+                    continue
 
                 already_notified = PaymentReminderLog.query.filter_by(
                     order_id=order.id, config_id=None, reminder_type='deadline_exceeded'

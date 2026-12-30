@@ -70,7 +70,7 @@ def test_not_overdue_when_already_approved(db, make_user, make_order):
     order.get_shipping_kr_deadline = lambda: None
     order.get_customs_vat_deadline = lambda: None
     order.get_shipping_pl_deadline = lambda: None
-    _confirm(db, order, 'product', status='approved')
+    _confirm(db, order, 'product', status='approved', amount=Decimal('100.00'))
 
     assert get_order_overdue_stages(order, now=now) == []
 

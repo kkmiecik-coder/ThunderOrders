@@ -107,14 +107,14 @@ def dashboard():
         'pending': orders_pending
     }
 
-    # 2. Revenue stats (real data - suma total_amount, wykluczając anulowane)
+    # 2. Revenue stats (real data - suma total_amount, bez anulowanych i zwróconych)
     # Today's revenue
     revenue_today = db.session.query(
         func.coalesce(func.sum(Order.total_amount), 0)
     ).filter(
         Order.created_at >= today_start,
         Order.created_at < today_end,
-        Order.status != 'anulowane'  # Exclude cancelled orders
+        ~Order.status.in_(('anulowane', 'zwrocone'))
     ).scalar() or Decimal('0.00')
 
     # Week's revenue (last 7 days)
@@ -122,7 +122,7 @@ def dashboard():
         func.coalesce(func.sum(Order.total_amount), 0)
     ).filter(
         Order.created_at >= week_start,
-        Order.status != 'anulowane'  # Exclude cancelled orders
+        ~Order.status.in_(('anulowane', 'zwrocone'))
     ).scalar() or Decimal('0.00')
 
     # Month's revenue (current month)
@@ -130,36 +130,38 @@ def dashboard():
         func.coalesce(func.sum(Order.total_amount), 0)
     ).filter(
         Order.created_at >= month_start,
-        Order.status != 'anulowane'  # Exclude cancelled orders
+        ~Order.status.in_(('anulowane', 'zwrocone'))
     ).scalar() or Decimal('0.00')
 
     # Outstanding payments – jednostka: strona sprzedaży (OfferPage)
     # Reguła: jeśli na OfferPage choć jedno zamówienie ma niezapłacony etap,
     # liczymy WSZYSTKIE zamówienia z tej strony. Zamówienia bez offer_page
     # (np. on_hand) liczymy indywidualnie tylko gdy nie są w pełni opłacone.
-    grand_total_expr = func.coalesce(Order.total_amount, 0) + func.coalesce(Order.shipping_cost, 0)
-    paid_expr = func.coalesce(Order.paid_amount, 0)
+    from modules.orders.platnosci import brakujace_wplaty, suma_do_zaplaty
+    wplaty, brakuje = brakujace_wplaty()
 
     # Zamówienia anulowane i te po stronie zwrotów nie są już należnością —
     # nikt tych pieniędzy nie zapłaci, więc nie podbijają kwoty do rozliczenia.
     from utils.offer_closure import CLOSED_ORDER_STATUSES
 
-    unpaid_pages_subq = db.session.query(Order.offer_page_id).filter(
+    unpaid_pages_subq = db.session.query(Order.offer_page_id).outerjoin(
+        wplaty, wplaty.c.order_id == Order.id
+    ).filter(
         ~Order.status.in_(CLOSED_ORDER_STATUSES),
         Order.offer_page_id.isnot(None),
-        grand_total_expr > paid_expr
+        brakuje > 0
     ).distinct().subquery()
 
-    outstanding_paid, outstanding_remaining = db.session.query(
-        func.coalesce(func.sum(paid_expr), 0),
-        func.coalesce(func.sum(grand_total_expr - paid_expr), 0)
-    ).filter(
+    outstanding_paid = db.session.query(
+        func.coalesce(func.sum(Order.paid_amount), 0)
+    ).select_from(Order).outerjoin(wplaty, wplaty.c.order_id == Order.id).filter(
         ~Order.status.in_(CLOSED_ORDER_STATUSES),
         or_(
             Order.offer_page_id.in_(db.session.query(unpaid_pages_subq.c.offer_page_id)),
-            and_(Order.offer_page_id.is_(None), grand_total_expr > paid_expr)
+            and_(Order.offer_page_id.is_(None), brakuje > 0)
         )
-    ).one()
+    ).scalar()
+    outstanding_remaining = suma_do_zaplaty()
 
     # Suma kwot z oczekujących potwierdzeń płatności (do zweryfikowania)
     pending_to_verify = db.session.query(

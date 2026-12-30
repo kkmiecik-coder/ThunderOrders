@@ -134,7 +134,8 @@ def _order_qualifies(order):
         return order.status != 'nowe'
     # Pre-order i on-hand płacą od razu po złożeniu, więc o posiadaniu decyduje
     # zatwierdzone E1, a nie status (opłacony pre-order zostaje w 'nowe').
-    return order.product_payment_status == 'approved'
+    # Dopłata za dołożoną rzecz nie odbiera klientowi tego, za co już zapłacił.
+    return order.product_payment_status == 'approved' or order.stage_1_paid > 0
 
 
 def _effective_quantity(order_item):
@@ -201,13 +202,19 @@ def _load_qualifying_orders(user_id, limit):
     # product_payment_status. Wzorzec 1:1 z payment_overdue_service.
     order_ids = [o.id for o in orders]
     confirmations_by_order = {}
+    wplaty_by_order = {}
     for conf in (PaymentConfirmation.query
                  .filter(PaymentConfirmation.order_id.in_(order_ids))
                  .order_by(PaymentConfirmation.id)
                  .all()):
-        confirmations_by_order.setdefault(conf.order_id, {})[conf.payment_stage] = conf
+        if conf.amount >= 0:  # zwrot nadpłaty nie przykrywa dowodu wpłaty
+            confirmations_by_order.setdefault(conf.order_id, {})[conf.payment_stage] = conf
+        if conf.status == 'approved':
+            wplaty = wplaty_by_order.setdefault(conf.order_id, {})
+            wplaty[conf.payment_stage] = wplaty.get(conf.payment_stage, 0) + conf.amount
     for order in orders:
         order._cached_payment_confirmations = confirmations_by_order.get(order.id, {})
+        order._cached_stage_paid = wplaty_by_order.get(order.id, {})
 
     return orders
 

@@ -372,9 +372,7 @@ def payment_confirmation_approve(confirmation_id):
     confirmation.status = 'approved'
     confirmation.updated_at = utcnow()
 
-    # Auto-update paid_amount na zamówieniu
-    current_paid = Decimal(str(order.paid_amount)) if order.paid_amount else Decimal('0.00')
-    order.paid_amount = current_paid + Decimal(str(confirmation.amount))
+    order.przelicz_wplaty()
 
     db.session.commit()
 
@@ -437,8 +435,7 @@ def payment_confirmation_bulk_approve():
         confirmation.status = 'approved'
         confirmation.updated_at = utcnow()
 
-        current_paid = Decimal(str(order.paid_amount)) if order.paid_amount else Decimal('0.00')
-        order.paid_amount = current_paid + Decimal(str(confirmation.amount))
+        order.przelicz_wplaty()
 
         approved_orders.append(order.order_number)
 
@@ -521,14 +518,11 @@ def payment_confirmation_bulk_reject():
         order = confirmation.order
         old_status = confirmation.status
 
-        # Cofnij paid_amount jeśli odrzucamy zatwierdzone
-        if old_status == 'approved':
-            current_paid = Decimal(str(order.paid_amount)) if order.paid_amount else Decimal('0.00')
-            order.paid_amount = max(Decimal('0.00'), current_paid - Decimal(str(confirmation.amount)))
 
         confirmation.status = 'rejected'
         confirmation.rejection_reason = rejection_reason
         confirmation.updated_at = utcnow()
+        order.przelicz_wplaty()
         rejected_orders.append(order.order_number)
 
         log_activity(
@@ -599,15 +593,12 @@ def payment_confirmation_reject(confirmation_id):
 
     old_status = confirmation.status
 
-    # Cofnij paid_amount jeśli odrzucamy zatwierdzone
-    if old_status == 'approved':
-        current_paid = Decimal(str(order.paid_amount)) if order.paid_amount else Decimal('0.00')
-        order.paid_amount = max(Decimal('0.00'), current_paid - Decimal(str(confirmation.amount)))
 
     # Zmień status
     confirmation.status = 'rejected'
     confirmation.rejection_reason = rejection_reason
     confirmation.updated_at = utcnow()
+    order.przelicz_wplaty()
 
     db.session.commit()
 
@@ -652,9 +643,8 @@ def payment_confirmation_register(order_id):
     """Rejestruje wpłatę przyjętą poza systemem (gotówka, przelew na konto).
 
     Do tej pory admin nie miał ŻADNEJ ścieżki, którą oznaczyłby etap jako
-    opłacony: PaymentConfirmation powstawał wyłącznie przy uploadzie klienta,
-    a `admin_update_payment` ustawia `order.paid_amount`, o które bramki
-    opłacenia zlecenia nigdy nie pytają. Zostawały dwa obejścia i żadne nie było
+    opłacony: PaymentConfirmation powstawał wyłącznie przy uploadzie klienta.
+    Zostawały dwa obejścia i żadne nie było
     funkcją — odrzucić zatwierdzone potwierdzenie i prosić klienta o ponowne
     wgranie, albo spakować zlecenie mimo braku zapłaty.
 
@@ -698,13 +688,14 @@ def payment_confirmation_register(order_id):
     # Zatwierdzona płatność klienta jest nietykalna — jej nadpisanie skasowałoby
     # dowód wpłaty i podwoiło paid_amount. Korekta idzie ścieżką odrzucenia.
     #
-    # Wyjątek: E2–E4 dopuszczają DOPŁATĘ. Gdy koszt wzrósł po zaksięgowaniu
+    # Wyjątek: DOPŁATA. Gdy koszt wzrósł po zaksięgowaniu
     # wpłaty, etap ma zatwierdzone potwierdzenie, a mimo to nie jest rozliczony —
     # blokada po samym statusie zamykała wtedy jedyną drogę domknięcia zlecenia
     # (klient też nie mógł dopłacić). Powstaje NOWY wiersz na różnicę, stary
     # dowód zostaje nietknięty.
     if existing and existing.is_approved:
         pozostalo = {
+            'product': order.stage_1_remaining,
             'korean_shipping': order.stage_2_remaining,
             'customs_vat': order.stage_3_remaining,
             'domestic_shipping': order.stage_4_remaining,
@@ -737,8 +728,7 @@ def payment_confirmation_register(order_id):
         db.session.add(confirmation)
         akcja = 'payment_confirmation_registered_offline'
 
-    current_paid = Decimal(str(order.paid_amount)) if order.paid_amount else Decimal('0.00')
-    order.paid_amount = current_paid + amount
+    order.przelicz_wplaty()
 
     db.session.commit()
 
@@ -764,6 +754,50 @@ def payment_confirmation_register(order_id):
         'success': True,
         'message': f'Zaksięgowano {amount} zł dla zamówienia {order.order_number}.',
         'confirmation_id': confirmation.id,
+        'paid_amount': float(order.paid_amount),
+    })
+
+
+@admin_bp.route('/payment-confirmations/refund/<int:order_id>', methods=['POST'])
+@login_required
+@role_required('admin')
+def payment_confirmation_refund(order_id):
+    """Zamyka nadpłatę etapu: pieniądze oddane klientowi albo zaliczone na coś innego.
+
+    Zapisujemy ją jako zatwierdzony wiersz z kwotą UJEMNĄ, więc suma wpłat etapu
+    schodzi do należności, a dowód klienta zostaje nietknięty. Kwotę liczy serwer.
+    Pomyłkę cofa odrzucenie tego wiersza na liście potwierdzeń.
+    """
+    from utils.activity_logger import log_activity
+
+    # Blokada wiersza: drugie kliknięcie czeka i widzi już rozliczoną nadpłatę.
+    order = (Order.query.filter(Order.id == order_id)
+             .with_for_update().populate_existing().first_or_404())
+    stage = ((request.get_json(silent=True) or {}).get('payment_stage') or '').strip()
+    if stage not in ETAPY_PLATNOSCI:
+        return jsonify({'success': False, 'message': 'Nieznany etap płatności.'}), 400
+
+    nadplata = next((n for n in order.nadplaty if n['stage'] == stage), None)
+    if nadplata is None:
+        return jsonify({'success': False, 'message': 'Ten etap nie ma już nadpłaty.'}), 409
+
+    db.session.add(PaymentConfirmation(
+        order_id=order.id, payment_stage=stage, amount=-nadplata['amount'],
+        status='approved', proof_file=None, uploaded_at=None))
+    order.przelicz_wplaty()
+    db.session.commit()
+
+    log_activity(
+        user=current_user,
+        action='payment_overpayment_settled',
+        entity_type='order',
+        entity_id=order.id,
+        new_value={'order_number': order.order_number, 'payment_stage': stage,
+                   'amount': float(nadplata['amount'])},
+    )
+    return jsonify({
+        'success': True,
+        'message': f'Rozliczono nadpłatę {nadplata["amount"]} zł ({nadplata["label"]}).',
         'paid_amount': float(order.paid_amount),
     })
 
@@ -828,8 +862,7 @@ def payment_confirmation_register_request(sr_id):
                 uploaded_at=None,
             ))
 
-        current_paid = Decimal(str(order.paid_amount)) if order.paid_amount else Decimal('0.00')
-        order.paid_amount = current_paid + kwota
+        order.przelicz_wplaty()
         zaksiegowane.append((order, kwota))
 
     if not zaksiegowane:
