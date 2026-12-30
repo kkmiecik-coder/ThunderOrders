@@ -4,6 +4,7 @@ Zarządzanie stronami ofert (Page Builder)
 """
 
 from flask import render_template, redirect, url_for, flash, request, jsonify, abort, Response, current_app
+from jinja2.utils import htmlsafe_json_dumps
 from flask_login import login_required, current_user
 from markupsafe import Markup
 from modules.admin import admin_bp
@@ -1719,10 +1720,16 @@ def offers_duplicate(page_id):
         token=OfferPage.generate_token(),
         status='draft',
         page_type=original.page_type,
+        is_private=original.is_private,
+        pob_only=original.pob_only,
+        preview_enabled=original.preview_enabled,
         footer_content=original.footer_content,
         payment_stages=original.payment_stages,
         created_by=current_user.id
     )
+    # Kopia ma tych samych odbiorców co oryginał
+    new_page.allowed_groups = list(original.allowed_groups)
+    new_page.allowed_users = list(original.allowed_users)
     db.session.add(new_page)
     db.session.flush()  # Aby uzyskać ID
 
@@ -2021,7 +2028,7 @@ def offers_live(page_id):
         page=page,
         summary=summary,
         include_financials=include_financials,
-        orders_json=json.dumps(orders_json_list, default=str),
+        orders_json=htmlsafe_json_dumps(orders_json_list, dumps=json.dumps, default=str),
     )
 
 
@@ -2073,7 +2080,7 @@ def offers_summary(page_id):
         page=page,
         summary=summary,
         include_financials=include_financials,
-        orders_json=json.dumps(orders_json_list, default=str),
+        orders_json=htmlsafe_json_dumps(orders_json_list, dumps=json.dumps, default=str),
         sets_json=json.dumps(summary.get('sets', []), default=str),
     )
 

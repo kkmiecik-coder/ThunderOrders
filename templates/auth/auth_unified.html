@@ -442,9 +442,14 @@
                         </svg>
                     </div>
                     <h1 class="auth-title">Konto dezaktywowane</h1>
+                    {% if moze_przywrocic %}
                     <p class="auth-subtitle">Twoje konto zostało dezaktywowane. Jeśli chcesz wrócić, możesz je reaktywować poniżej.</p>
+                    {% else %}
+                    <p class="auth-subtitle">Twoje konto zostało wyłączone przez obsługę sklepu. Aby je przywrócić, napisz do nas.</p>
+                    {% endif %}
                 </div>
 
+                {% if moze_przywrocic %}
                 <form method="POST" action="{{ url_for('auth.reactivate_account') }}" class="auth-form" id="reactivate-form">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="token" value="{{ reactivation_token }}">
@@ -454,6 +459,7 @@
                         <div class="btn-shine"></div>
                     </button>
                 </form>
+                {% endif %}
 
                 <div class="auth-footer">
                     <a href="{{ url_for('auth.login') }}" class="auth-link back-link">

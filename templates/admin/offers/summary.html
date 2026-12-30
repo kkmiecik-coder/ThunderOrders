@@ -686,7 +686,7 @@
 {% endif %}
 
 <script>
-    window.SUMMARY_ORDERS = {{ orders_json|safe }};
+    window.SUMMARY_ORDERS = {{ orders_json }};
     window.INCLUDE_FINANCIALS = {{ include_financials|tojson }};
     window.ORDER_DETAIL_URL = "{{ url_for('orders.admin_detail', order_id=0) }}".replace('/0', '');
     window.ORDER_TIMESTAMPS = {{ summary.order_timestamps|tojson }};

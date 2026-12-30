@@ -1491,7 +1491,7 @@
                     '<span class="wms-preview-card-number">' + order.order_number + '</span>' +
                     '<span class="wms-preview-card-status ' + statusClass + '">' + statusText + '</span>' +
                 '</div>' +
-                '<div class="wms-preview-card-customer">' + (order.customer_name || '-') + '</div>' +
+                '<div class="wms-preview-card-customer">' + escapeHtml(order.customer_name || '-') + '</div>' +
                 '<div class="wms-preview-card-progress">' +
                     '<div class="wms-progress-bar wms-progress-bar-sm">' +
                         '<div class="wms-progress-fill' + (pct >= 100 ? ' complete' : '') + '" style="width: ' + pct + '%;"></div>' +

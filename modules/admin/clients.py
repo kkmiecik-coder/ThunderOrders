@@ -4,6 +4,7 @@ Zarządzanie klientami w panelu administratora
 """
 
 from flask import render_template, request, redirect, url_for, flash, jsonify, current_app
+from markupsafe import escape
 from flask_login import login_required, current_user
 from sqlalchemy import or_, func
 from modules.admin import admin_bp
@@ -243,7 +244,7 @@ def client_stat_detail(id, stat_type):
         html = '<div class="stat-detail-list">'
         html += '<h4>Zamówienia wg statusu:</h4>'
         for status, count in status_counts.items():
-            html += f'<div class="stat-detail-row"><span>{status}</span><span class="stat-detail-count">{count}</span></div>'
+            html += f'<div class="stat-detail-row"><span>{escape(status)}</span><span class="stat-detail-count">{count}</span></div>'
         if not status_counts:
             html += '<p class="text-muted">Brak zamówień</p>'
         html += '</div>'
@@ -264,7 +265,7 @@ def client_stat_detail(id, stat_type):
         html = '<div class="stat-detail-list">'
         html += '<h4>Wartość wg typu zamówienia:</h4>'
         for type_name, data in type_totals.items():
-            html += f'<div class="stat-detail-row"><span>{type_name} ({data["count"]})</span><span class="stat-detail-count">{data["total"]:.2f} zł</span></div>'
+            html += f'<div class="stat-detail-row"><span>{escape(type_name)} ({data["count"]})</span><span class="stat-detail-count">{data["total"]:.2f} zł</span></div>'
         if not type_totals:
             html += '<p class="text-muted">Brak zamówień</p>'
         html += '</div>'
@@ -275,8 +276,8 @@ def client_stat_detail(id, stat_type):
         order = Order.query.filter_by(user_id=id).order_by(Order.created_at.desc()).first()
         if order:
             html = '<div class="stat-detail-list">'
-            html += f'<div class="stat-detail-row"><span>Numer:</span><span>{order.order_number}</span></div>'
-            html += f'<div class="stat-detail-row"><span>Status:</span><span>{order.status_display_name}</span></div>'
+            html += f'<div class="stat-detail-row"><span>Numer:</span><span>{escape(order.order_number)}</span></div>'
+            html += f'<div class="stat-detail-row"><span>Status:</span><span>{escape(order.status_display_name)}</span></div>'
             html += f'<div class="stat-detail-row"><span>Kwota:</span><span>{order.total_amount:.2f} zł</span></div>'
             html += f'<div class="stat-detail-row"><span>Data:</span><span>{to_pl(order.created_at).strftime("%d.%m.%Y %H:%M")}</span></div>'
             detail_url = url_for("orders.admin_detail", order_id=order.id)
@@ -302,7 +303,7 @@ def client_stat_detail(id, stat_type):
             for item in items:
                 name = item.name or (item.product.name if item.product else 'Bez nazwy')
                 date = to_pl(item.created_at).strftime('%d.%m.%Y') if item.created_at else ''
-                html += f'<div class="stat-detail-row"><span>{name}</span><span class="text-muted">{date}</span></div>'
+                html += f'<div class="stat-detail-row"><span>{escape(name)}</span><span class="text-muted">{date}</span></div>'
         else:
             html += '<p class="text-muted">Pusta kolekcja</p>'
         html += '</div>'
@@ -317,7 +318,7 @@ def client_stat_detail(id, stat_type):
         if user_achievements:
             for ua, ach in user_achievements:
                 date = to_pl(ua.unlocked_at).strftime('%d.%m.%Y') if ua.unlocked_at else ''
-                html += f'<div class="stat-detail-row"><span>{ach.name}</span><span class="text-muted">{date}</span></div>'
+                html += f'<div class="stat-detail-row"><span>{escape(ach.name)}</span><span class="text-muted">{date}</span></div>'
         else:
             html += '<p class="text-muted">Brak osiągnięć</p>'
         html += '</div>'
@@ -333,10 +334,10 @@ def client_stat_detail(id, stat_type):
                 if addr.address_type == 'pickup_point':
                     city = addr.pickup_city or ''
                     courier = addr.pickup_courier or ''
-                    html += f'<div class="stat-detail-row"><span>{label} ({courier})</span><span class="text-muted">{city}</span></div>'
+                    html += f'<div class="stat-detail-row"><span>{escape(label)} ({escape(courier)})</span><span class="text-muted">{escape(city)}</span></div>'
                 else:
                     city = addr.shipping_city or ''
-                    html += f'<div class="stat-detail-row"><span>{label}</span><span class="text-muted">{city}</span></div>'
+                    html += f'<div class="stat-detail-row"><span>{escape(label)}</span><span class="text-muted">{escape(city)}</span></div>'
         else:
             html += '<p class="text-muted">Brak adresów</p>'
         html += '</div>'
@@ -349,7 +350,7 @@ def client_stat_detail(id, stat_type):
             for sub in subs:
                 device = sub.device_name or 'Nieznane urządzenie'
                 date = to_pl(sub.created_at).strftime('%d.%m.%Y') if sub.created_at else ''
-                html += f'<div class="stat-detail-row"><span>{device[:50]}</span><span class="text-muted">{date}</span></div>'
+                html += f'<div class="stat-detail-row"><span>{escape(device[:50])}</span><span class="text-muted">{date}</span></div>'
         else:
             html += '<p class="text-muted">Brak subskrypcji push</p>'
         html += '</div>'

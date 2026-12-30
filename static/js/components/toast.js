@@ -29,10 +29,13 @@ window.showToast = function(message, type = 'info', duration = 5000) {
         <div class="toast-icon">${icons[type] || icons.info}</div>
         <div class="toast-content">
             <div class="toast-title">${titles[type] || titles.info}</div>
-            <div class="toast-message">${message}</div>
+            <div class="toast-message"></div>
         </div>
         <button class="toast-close" aria-label="Zamknij">×</button>
     `;
+
+    // Treść zawsze jako zwykły tekst (bywa w niej nazwa wpisana przez klienta)
+    toast.querySelector('.toast-message').textContent = message;
 
     // Close on click anywhere on toast
     toast.addEventListener('click', () => {

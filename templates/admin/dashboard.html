@@ -888,6 +888,12 @@ function openTaskPreview(taskId) {
     let currentOffset = parseInt(loadMoreBtn.dataset.visible) + parseInt(loadMoreBtn.dataset.buffer);
     let isLoading = false;
 
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text ?? '';
+        return div.innerHTML;
+    }
+
     // Create card HTML from order data
     function createCardHTML(order) {
         return `
@@ -899,7 +905,7 @@ function openTaskPreview(taskId) {
                     </span>
                 </div>
                 <div class="order-card-bottom">
-                    <span class="order-client">${order.customer_name}</span>
+                    <span class="order-client">${escapeHtml(order.customer_name)}</span>
                     <span class="order-amount">${order.effective_grand_total.toFixed(2)} PLN</span>
                 </div>
             </a>

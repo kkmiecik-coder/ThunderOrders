@@ -1913,6 +1913,15 @@ def client_list():
     )
 
 
+def _autor_wpisu_dla_klienta(log):
+    """Podpis wpisu w historii: własne nazwisko, „Obsługa" albo nic („System")."""
+    if log.user is None:
+        return 'System'
+    if log.user_id == current_user.id:
+        return log.user.full_name
+    return 'Obsługa' if log.user.role in ('admin', 'mod') else 'System'
+
+
 @orders_bp.route('/client/orders/<int:order_id>')
 @login_required
 def client_detail(order_id):
@@ -1952,7 +1961,7 @@ def client_detail(order_id):
         # Podstawowe dane zdarzenia
         history_item = {
             'created_at': log.created_at,
-            'user_name': log.user.full_name if log.user else 'System',
+            'user_name': _autor_wpisu_dla_klienta(log),
             'action': log.action,
             'action_label': config['label'],
             'action_icon': config['icon'],
